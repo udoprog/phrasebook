@@ -3,7 +3,7 @@ name = "phrasebook-example-app"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "The phrasebook example's Yew app, built with trunk."
+description = "The phrasebook example's Yew app, built with trug."
 license = "MIT OR Apache-2.0"
 
 [workspace]

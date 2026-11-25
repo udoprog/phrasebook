@@ -162,10 +162,10 @@
 //! handle, a picker switches and remembers the language, and a library-style
 //! component falls back to its own catalog. It is its own cargo workspace,
 //! so it adds nothing to the crate's builds, and is built and served with
-//! [trunk]:
+//! [trug]:
 //!
 //! ```sh
-//! cd examples/app && trunk serve
+//! cd examples/app && trug serve
 //! ```
 //!
 //! [`Args`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Args.html
@@ -188,7 +188,7 @@
 //! [`Source`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Source.html
 //! [`Value`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Value.html
 //! [`yew023`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/index.html
-//! [trunk]: https://trunkrs.dev
+//! [trug]: https://github.com/udoprog/trug
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]

@@ -168,7 +168,7 @@
 //! cd examples/app && trug serve
 //! ```
 //!
-//! [`Args`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Args.html
+//! [`Args`]: crate::Args
 //! [`args!`]: crate::args!
 //! [`browser`]: crate::browser
 //! [`Catalog`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Catalog.html
@@ -186,7 +186,7 @@
 //! [`Phrases::text`]: crate::Phrases::text
 //! [`Phrases`]: crate::Phrases
 //! [`Source`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Source.html
-//! [`Value`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Value.html
+//! [`Value`]: crate::Value
 //! [`yew023`]: crate::yew023
 //! [trug]: https://github.com/udoprog/trug
 

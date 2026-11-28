@@ -170,23 +170,23 @@ cd examples/app && trug serve
 ```
 
 [`Args`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Args.html
-[`args!`]: https://docs.rs/phrasebook/0.2.0/phrasebook/macro.args.html
-[`browser`]: https://docs.rs/phrasebook/0.2.0/phrasebook/browser/index.html
+[`args!`]: https://docs.rs/phrasebook/latest/phrasebook/macro.args.html
+[`browser`]: https://docs.rs/phrasebook/latest/phrasebook/browser/index.html
 [`Catalog`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Catalog.html
-[`check`]: https://docs.rs/phrasebook/0.2.0/phrasebook/check/index.html
+[`check`]: https://docs.rs/phrasebook/latest/phrasebook/check/index.html
 [`docs/design.md`]: https://github.com/udoprog/phrasebook/blob/main/docs/design.md
 [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
-[`koine03`]: https://docs.rs/phrasebook/0.2.0/phrasebook/koine03/index.html
+[`koine03`]: https://docs.rs/phrasebook/latest/phrasebook/koine03/index.html
 [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
-[`or_catalog`]: https://docs.rs/phrasebook/0.2.0/phrasebook/yew023/fn.or_catalog.html
-[`or_default`]: https://docs.rs/phrasebook/0.2.0/phrasebook/yew023/fn.or_default.html
-[`Phrasebook`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrasebook.html
+[`or_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_catalog.html
+[`or_default`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_default.html
+[`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
 [phrasebook-catalog]: https://docs.rs/phrasebook-catalog
-[`Phrases::msg`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrases.html#method.msg
-[`Phrases::text`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrases.html#method.text
-[`Phrases`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrases.html
+[`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg
+[`Phrases::text`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.text
+[`Phrases`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html
 [`Source`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Source.html
 [`Value`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Value.html
-[`yew023`]: https://docs.rs/phrasebook/0.2.0/phrasebook/yew023/index.html
+[`yew023`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/index.html
 [trug]: https://github.com/udoprog/trug

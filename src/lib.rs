@@ -180,11 +180,11 @@
 //! [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
 //! [`or_catalog`]: crate::yew023::or_catalog
 //! [`or_default`]: crate::yew023::or_default
-//! [`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
+//! [`Phrasebook`]: crate::Phrasebook
 //! [phrasebook-catalog]: https://docs.rs/phrasebook-catalog
-//! [`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg
-//! [`Phrases::text`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.text
-//! [`Phrases`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html
+//! [`Phrases::msg`]: crate::Phrases::msg
+//! [`Phrases::text`]: crate::Phrases::text
+//! [`Phrases`]: crate::Phrases
 //! [`Source`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Source.html
 //! [`Value`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Value.html
 //! [`yew023`]: crate::yew023

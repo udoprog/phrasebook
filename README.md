@@ -181,11 +181,11 @@ cd examples/app && trug serve
 [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
 [`or_catalog`]: https://docs.rs/phrasebook/0.2.0/phrasebook/yew023/fn.or_catalog.html
 [`or_default`]: https://docs.rs/phrasebook/0.2.0/phrasebook/yew023/fn.or_default.html
-[`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
+[`Phrasebook`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrasebook.html
 [phrasebook-catalog]: https://docs.rs/phrasebook-catalog
-[`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg
-[`Phrases::text`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.text
-[`Phrases`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html
+[`Phrases::msg`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrases.html#method.msg
+[`Phrases::text`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrases.html#method.text
+[`Phrases`]: https://docs.rs/phrasebook/0.2.0/phrasebook/struct.Phrases.html
 [`Source`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Source.html
 [`Value`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Value.html
 [`yew023`]: https://docs.rs/phrasebook/0.2.0/phrasebook/yew023/index.html

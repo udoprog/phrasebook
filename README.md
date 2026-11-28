@@ -182,7 +182,7 @@ cd examples/app && trug serve
 [`or_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_catalog.html
 [`or_default`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_default.html
 [`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
-[phrasebook-catalog]: https://docs.rs/phrasebook-catalog
+[phrasebook-catalog]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/index.html
 [`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg
 [`Phrases::text`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.text
 [`Phrases`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html

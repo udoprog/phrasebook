@@ -56,11 +56,11 @@
 //! assert_eq!(L10N.source(SV_SE).map(|s| s.ftl()), Some("watchword-sign-in = Logga in"));
 //! ```
 //!
-//! [`Catalog`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.Catalog.html
-//! [`koine03`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/koine03/index.html
-//! [`Lang`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.Lang.html
-//! [`ParseLangError`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.ParseLangError.html
-//! [`Source`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.Source.html
+//! [`Catalog`]: crate::Catalog
+//! [`koine03`]: crate::koine03
+//! [`Lang`]: crate::Lang
+//! [`ParseLangError`]: crate::ParseLangError
+//! [`Source`]: crate::Source
 //! [phrasebook]: https://docs.rs/phrasebook
 
 #![no_std]

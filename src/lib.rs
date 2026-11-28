@@ -169,17 +169,17 @@
 //! ```
 //!
 //! [`Args`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Args.html
-//! [`args!`]: https://docs.rs/phrasebook/latest/phrasebook/macro.args.html
-//! [`browser`]: https://docs.rs/phrasebook/latest/phrasebook/browser/index.html
+//! [`args!`]: crate::args!
+//! [`browser`]: crate::browser
 //! [`Catalog`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Catalog.html
-//! [`check`]: https://docs.rs/phrasebook/latest/phrasebook/check/index.html
+//! [`check`]: crate::check
 //! [`docs/design.md`]: https://github.com/udoprog/phrasebook/blob/main/docs/design.md
 //! [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 //! [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
-//! [`koine03`]: https://docs.rs/phrasebook/latest/phrasebook/koine03/index.html
+//! [`koine03`]: crate::koine03
 //! [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
-//! [`or_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_catalog.html
-//! [`or_default`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_default.html
+//! [`or_catalog`]: crate::yew023::or_catalog
+//! [`or_default`]: crate::yew023::or_default
 //! [`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
 //! [phrasebook-catalog]: https://docs.rs/phrasebook-catalog
 //! [`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg
@@ -187,7 +187,7 @@
 //! [`Phrases`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html
 //! [`Source`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Source.html
 //! [`Value`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Value.html
-//! [`yew023`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/index.html
+//! [`yew023`]: crate::yew023
 //! [trug]: https://github.com/udoprog/trug
 
 #![cfg_attr(not(feature = "std"), no_std)]

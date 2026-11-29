@@ -1,7 +1,7 @@
-use std::sync::Arc;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Once};
 
-use tracing::subscriber::with_default;
 use tracing::{Event, Level, Metadata, Subscriber, span};
 
 use crate::{Args, Catalog, Lang, Phrasebook, Phrases, Source, Value, args, check};
@@ -65,6 +65,7 @@ static LIB: Catalog = Catalog::new(
 .with_prefix("lib-");
 
 fn book() -> Phrasebook {
+    init_tracing();
     Phrasebook::builder()
         .language(Lang::EN_US, "English")
         .language(SV_SE, "Svenska")
@@ -73,17 +74,26 @@ fn book() -> Phrasebook {
         .build()
 }
 
-/// Counts the warnings logged while it is the default subscriber.
+/// Counts events at a chosen level logged on the current thread.
 #[derive(Clone, Default)]
-struct Warnings(Arc<AtomicUsize>);
+struct Counter(Arc<AtomicUsize>);
 
-impl Warnings {
+impl Counter {
     fn count(&self) -> usize {
         self.0.load(Ordering::SeqCst)
     }
 }
 
-impl Subscriber for Warnings {
+thread_local! {
+    static ACTIVE: RefCell<Option<(Level, Arc<AtomicUsize>)>> = const { RefCell::new(None) };
+}
+
+/// Installed once as the global default subscriber so `tracing`'s callsite
+/// interest cache never records `Interest::never()` on a thread running
+/// without a scoped subscriber.
+struct TestSubscriber;
+
+impl Subscriber for TestSubscriber {
     fn enabled(&self, _: &Metadata<'_>) -> bool {
         true
     }
@@ -97,14 +107,51 @@ impl Subscriber for Warnings {
     fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
 
     fn event(&self, event: &Event<'_>) {
-        if *event.metadata().level() == Level::WARN {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
+        ACTIVE.with(|active| {
+            if let Some((level, count)) = &*active.borrow()
+                && *event.metadata().level() == *level
+            {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+        });
     }
 
     fn enter(&self, _: &span::Id) {}
 
     fn exit(&self, _: &span::Id) {}
+}
+
+fn init_tracing() {
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        let _ = tracing::subscriber::set_global_default(TestSubscriber);
+    });
+}
+
+fn count_events<T>(level: Level, counter: &Counter, f: impl FnOnce() -> T) -> T {
+    init_tracing();
+
+    struct Reset(Option<(Level, Arc<AtomicUsize>)>);
+
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            ACTIVE.with(|active| {
+                *active.borrow_mut() = self.0.take();
+            });
+        }
+    }
+
+    let prev = ACTIVE.with(|active| active.borrow_mut().replace((level, counter.0.clone())));
+    let _reset = Reset(prev);
+    f()
+}
+
+fn with_warnings<T>(warnings: &Counter, f: impl FnOnce() -> T) -> T {
+    count_events(Level::WARN, warnings, f)
+}
+
+fn with_errors<T>(errors: &Counter, f: impl FnOnce() -> T) -> T {
+    count_events(Level::ERROR, errors, f)
 }
 
 #[test]
@@ -262,9 +309,9 @@ fn missing_ids() {
 
 #[test]
 fn misses_are_logged_once() {
-    let warnings = Warnings::default();
+    let warnings = Counter::default();
 
-    with_default(warnings.clone(), || {
+    with_warnings(&warnings, || {
         let book = book();
         let sv = book.phrases(SV_SE);
 
@@ -301,9 +348,9 @@ fn misses_are_logged_once() {
 fn library_catalog_fallback() {
     static APP_ONLY: Catalog = Catalog::new("app", &[Source::new(Lang::EN_US, "hello = Hello\n")]);
 
-    let warnings = Warnings::default();
+    let warnings = Counter::default();
 
-    with_default(warnings.clone(), || {
+    with_warnings(&warnings, || {
         // The app did not add the library's catalog.
         let book = Phrasebook::builder()
             .language(Lang::EN_US, "English")
@@ -346,6 +393,7 @@ fn library_catalog_fallback() {
 
 #[test]
 fn empty() {
+    init_tracing();
     let empty = Phrases::empty();
     assert_eq!(&*empty.text("hello"), "hello");
     assert_eq!(empty.msg("hello", &args!(n = 1)), "hello");
@@ -366,9 +414,9 @@ fn duplicate_id_precedence() {
     static TWICE: Catalog =
         Catalog::new("twice", &[Source::new(Lang::EN_US, "c = One\nc = Two\n")]);
 
-    let warnings = Warnings::default();
+    let warnings = Counter::default();
 
-    with_default(warnings.clone(), || {
+    with_warnings(&warnings, || {
         let book = Phrasebook::builder()
             .language(Lang::EN_US, "English")
             .catalog(&FIRST)
@@ -385,9 +433,9 @@ fn duplicate_id_precedence() {
     });
 
     // An app overriding a library message inside its prefix is deliberate.
-    let warnings = Warnings::default();
+    let warnings = Counter::default();
 
-    with_default(warnings.clone(), || {
+    with_warnings(&warnings, || {
         let book = book();
         assert_eq!(&*book.phrases(Lang::EN_US).text("lib-sign-in"), "Log in");
         assert_eq!(warnings.count(), 0);
@@ -438,36 +486,9 @@ fn bundles_parse_lazily() {
         ],
     );
 
-    let errors = Arc::new(AtomicUsize::new(0));
+    let errors = Counter::default();
 
-    #[derive(Clone)]
-    struct Errors(Arc<AtomicUsize>);
-
-    impl Subscriber for Errors {
-        fn enabled(&self, _: &Metadata<'_>) -> bool {
-            true
-        }
-
-        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
-            span::Id::from_u64(1)
-        }
-
-        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
-
-        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
-
-        fn event(&self, event: &Event<'_>) {
-            if *event.metadata().level() == Level::ERROR {
-                self.0.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-
-        fn enter(&self, _: &span::Id) {}
-
-        fn exit(&self, _: &span::Id) {}
-    }
-
-    with_default(Errors(errors.clone()), || {
+    with_errors(&errors, || {
         let book = Phrasebook::builder()
             .language(Lang::EN_US, "English")
             .language(SV_SE, "Svenska")
@@ -475,13 +496,13 @@ fn bundles_parse_lazily() {
             .build();
 
         assert_eq!(&*book.phrases(Lang::EN_US).text("a"), "A");
-        assert_eq!(errors.load(Ordering::SeqCst), 0);
+        assert_eq!(errors.count(), 0);
 
         // What parsed is kept.
         let sv = book.phrases(SV_SE);
         assert_eq!(&*sv.text("a"), "A");
         assert_eq!(&*sv.text("c"), "C");
-        assert_eq!(errors.load(Ordering::SeqCst), 1);
+        assert_eq!(errors.count(), 1);
     });
 }
 
@@ -739,9 +760,9 @@ fn has_catalog() {
 #[cfg(feature = "koine03")]
 #[test]
 fn koine03_warns_about_unknown_languages() {
-    let warnings = Warnings::default();
+    let warnings = Counter::default();
 
-    with_default(warnings.clone(), || {
+    with_warnings(&warnings, || {
         let _ = Phrasebook::builder()
             .language(Lang::EN_US, "English")
             .language(Lang::new("sv"), "Svenska")
@@ -751,7 +772,7 @@ fn koine03_warns_about_unknown_languages() {
 
     assert_eq!(warnings.count(), 0);
 
-    with_default(warnings.clone(), || {
+    with_warnings(&warnings, || {
         let _ = Phrasebook::builder()
             .language(Lang::EN_US, "English")
             .language(Lang::new("xx"), "Unknown")
@@ -766,10 +787,10 @@ fn koine03_warns_about_unknown_languages() {
 #[cfg(feature = "koine03")]
 #[test]
 fn koine03_names() {
-    let warnings = Warnings::default();
+    let warnings = Counter::default();
 
     // An app naming its languages by koine, unknown ones by a placeholder.
-    let book = with_default(warnings.clone(), || {
+    let book = with_warnings(&warnings, || {
         let mut builder = Phrasebook::builder();
 
         for lang in [SV_SE, Lang::new("fil"), Lang::new("xx-YY")] {

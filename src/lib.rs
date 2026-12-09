@@ -37,6 +37,7 @@
 //! | `alloc` | | nothing yet; enabled by `std` |
 //! | `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, `Phrases::store`, and numbers formatted in the handle's language |
 //! | `yew023` | [`yew023`] | yew 0.23: `ImplicitClone` and `IntoPropValue` impls, and the [`or_default`] and [`or_catalog`] helpers for components rendered without a provided handle; turns on phrasebook-catalog's `yew023` for the impls on [`Lang`] |
+//! | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 //! | `koine03` | [`koine03`] | conversions between [`Lang`] and koine 0.3's `Language`, `Country` and `Locale`, koine's English names of languages (`koine03::name`), and a warning for declared languages koine does not know; turns on phrasebook-catalog's `koine03` for the conversions |
 //!
 //! Fluent and unic-langid are used underneath but appear nowhere in the
@@ -142,6 +143,20 @@
 //! lacks, or to the catalog alone when nothing is provided. The [`yew023`]
 //! module documents both forms in full, struct components included.
 //!
+//! With `sockel024`, sockel's components speak the handle's language: an app
+//! adds sockel's catalog after its own and wraps its root in
+//! [`sockel024::Provide`] inside the `ContextProvider<Phrases>`:
+//!
+//! ```rust,ignore
+//! static SOCKEL: Catalog = phrasebook::sockel024::catalog!(sockel::l10n::SOURCES);
+//!
+//! html! {
+//!     <ContextProvider<Phrases> context={self.phrases.clone()}>
+//!         <Provide><Main /></Provide>
+//!     </ContextProvider<Phrases>>
+//! }
+//! ```
+//!
 //! To put markup where a translation places an argument, such as a user's
 //! name in `<strong>`, `yew023::html_around` renders the message around an
 //! element (`Phrases::msg_around` gives the text on either side).
@@ -187,6 +202,8 @@
 //! [`Phrases`]: crate::Phrases
 //! [`Source`]: crate::Source
 //! [`Value`]: crate::Value
+//! [`sockel024`]: crate::sockel024
+//! [`sockel024::Provide`]: crate::sockel024::Provide
 //! [`yew023`]: crate::yew023
 //! [trug]: https://github.com/udoprog/trug
 
@@ -196,6 +213,10 @@
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
+
+// yew's macros name it `::yew`.
+#[cfg(feature = "sockel024")]
+extern crate yew023 as yew;
 
 #[cfg(feature = "std")]
 mod args;
@@ -222,6 +243,10 @@ pub mod check;
 #[cfg(feature = "yew023")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "yew023")))]
 pub mod yew023;
+
+#[cfg(feature = "sockel024")]
+#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "sockel024")))]
+pub mod sockel024;
 
 #[cfg(feature = "std")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "std")))]

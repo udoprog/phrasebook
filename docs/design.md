@@ -216,6 +216,7 @@ alloc-only build is not a breaking change.
 | `browser` | `phrasebook::browser`: remembered language in localStorage, browser preferences; `Phrases::store`; numbers formatted through `Intl.NumberFormat` | web-sys, js-sys, wasm-bindgen, intl-memoizer (on wasm32 only) |
 | `koine03` | `phrasebook::koine03`: conversions between `Lang` and koine 0.3's `Language`, `Country` and `Locale`, koine's English names (`name`), `is_known` and the unknown-language warning | koine 0.3 (as `koine03`, feature `locale`); phrasebook-catalog's `koine03` |
 | `yew023` | `phrasebook::yew023`: trait impls on `Phrases`, `Lang` and `Language`, the `use_phrases` hooks, `PhrasesContext`, the no-provider helpers | yew 0.23 (as `yew023`); phrasebook-catalog's `yew023` |
+| `sockel024` | `phrasebook::sockel024`: sockel-core's `Translate` for `Phrases`, `catalog!` (sockel's catalogs from the app's `sockel::l10n::SOURCES`, so phrasebook never depends on sockel), the `Provide` component and `missing` | sockel-core 0.24 (as `sockel024`, released in lockstep with sockel); `yew023` |
 
 phrasebook-catalog's own features:
 

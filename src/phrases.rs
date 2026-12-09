@@ -370,7 +370,7 @@ impl Phrases {
         }
     }
 
-    fn missing(&self, id: &str) {
+    pub(crate) fn missing(&self, id: &str) {
         if self.book.inner.first_miss(self.lang, id) {
             tracing::warn!(lang = %self.lang, id, "phrasebook: message missing");
         }

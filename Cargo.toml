@@ -1,6 +1,6 @@
 [package]
 name = "phrasebook"
-version = "0.2.1"
+version = "0.3.0"
 authors = ["John-John Tedro <udoprog@tedro.se>"]
 edition = "2024"
 description = "Fluent localization for Rust web frontends: message catalogs per language, arguments and plurals, a remembered language choice in the browser."

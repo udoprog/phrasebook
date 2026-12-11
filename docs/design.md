@@ -170,7 +170,7 @@ identifier that apps convert to and from.
 
 ### 2.1 Crates and features
 
-Two crates. **phrasebook** (decided by the user, questions 3 and 5) has the
+Two crates. **phrasebook** (decisions 5 and 12) has the
 dictionary, the `Phrases` handle, arguments, the browser helpers, and,
 behind the `yew023` feature, the `phrasebook::yew023` module for yew 0.23.
 **phrasebook-catalog** (`crates/phrasebook-catalog`, decision 10) has the
@@ -265,7 +265,7 @@ against koine's tables: using it means linking koine's language table (about
 106k generated lines), which every app would carry in its wasm for a check its
 own declaration already makes. So the core checks only the shape, and koine is
 behind `koine03`, where `Lang` converts to and from koine's `Locale`,
-`Language` and `Country` (see 2.8 and question 2).
+`Language` and `Country` (see 2.8 and decision 11).
 
 ### 2.3 Catalogs: an app's or a library's messages
 
@@ -445,7 +445,7 @@ any depth) that is passed as a string spelling a number is formatted as that
 number, so `[one]` and `[0]` match whether the caller passed `3` or `"3"`.
 Other variables are left as written. This is livemix's rule; phrasebook works
 out each message's selector variables once, when it is first formatted, rather
-than walking the AST on every call (question 4).
+than walking the AST on every call (decision 13).
 
 ### 2.6 Arguments
 
@@ -883,7 +883,9 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
 1. **One dictionary, many cheap handles.** The bundles live behind one `Rc`
    in `Phrasebook`; a `Phrases` is that `Rc` plus a `Lang`, compared by pointer
    and language, as in all three apps. Switching language is `with_lang`, so
-   a re-render happens exactly when the language changes.
+   a re-render happens exactly when the language changes. The handle is
+   named `Phrases`, the phrasebook open at one language, and
+   `Phrasebook::phrases` opens it.
 2. **phrasebook's own `Lang`, apps keep their `Locale`.** Each app's locale
    type carries app concerns (mafia's database column and wire format,
    livemix's flags). A generic `Phrases<L>` would let apps use theirs directly,
@@ -932,33 +934,29 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
     accepting the lockstep, or `Builder::catalog` accepting older versions'
     catalogs through conversion features, which is one crate but more code
     with every release.
-
-### Decisions by the user (2026-10-15, card ea9973ec)
-
-1. The design is approved.
-2. koine is the optional `koine03` feature; the core checks only the tag's
-   shape.
-3. **One crate**, rather than a second phrasebook-yew023 crate: its
-   `yew023` code needs no yew macros because it has no components (see 2.1).
-4. Digit strings passed to a selector variable are read as numbers, as
-   livemix does.
-5. (2026-10-15, via the foreman) **No components or hooks.** `yew023` is
-   trait impls on `Phrases` (and `Lang`) plus the plain fallback helpers
-   `or_default` and `or_catalog`; apps provide and read the handle with
-   yew's own `ContextProvider` and `use_context` (2.10).
-6. (2026-10-15, via the foreman) The handle is named **`Phrases`**: the
-   phrasebook open at the current language. `Phrasebook::l10n` is
-   `Phrasebook::phrases`.
-7. (2026-10-21, card 7b3bf1bf) **`Lang`, `Source` and `Catalog` move to
-   phrasebook-catalog**, which phrasebook re-exports, so a library's catalog
-   survives phrasebook's breaking releases (decision 10). This revises
-   question 3's "one crate" for these types only.
+11. **koine is optional.** The core checks only a tag's shape, and koine's
+    conversions are the `koine03` feature (2.2, 2.8). Validating against
+    koine's tables would link its language table into every app's wasm for
+    a check the app's own list of languages already makes.
+12. **The yew integration is a feature, not a crate.** `phrasebook::yew023`
+    is trait impls, plain functions and hooks implemented by hand, with no
+    components, so it uses none of yew's macros. Those expand to paths
+    under `::yew` and so need the dependency under that name rather than
+    `yew023`. A module behind a feature therefore suffices, with nothing
+    extra to publish; a separate phrasebook-yew023 crate would only pay off
+    for components. The catalog types are the exception: they live in
+    phrasebook-catalog (decision 10), for their own reasons.
+13. **Digits passed to a selector are numbers.** A selector variable given
+    a string that spells a number matches the numeric variants, as in
+    livemix (2.5), so callers that format counts themselves still get the
+    right plural. The alternative, matching only real numbers, silently
+    picks the default variant for `"3"`.
 
 ## 5. API seams
 
-An audit before phrasebook 0.2.0 and phrasebook-catalog 0.1.0 (2026-10-21,
-card 4f1e29bb) of what in the public API would turn a dependency upgrade or
-an addition into a breaking release. Breaking changes are cheapest before
+An audit before phrasebook 0.2.0 and phrasebook-catalog 0.1.0 (2026-10-21)
+of what in the public API would turn a dependency upgrade or an addition
+into a breaking release. Breaking changes are cheapest before
 the first release of each, so this is where they were made.
 
 ### 5.1 Dependency types in the public API

@@ -31,6 +31,7 @@ browser = ["std", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:intl-mem
 yew023 = ["std", "dep:yew023", "phrasebook-catalog/yew023"]
 koine03 = ["std", "dep:koine03", "phrasebook-catalog/koine03"]
 sockel024 = ["yew023", "dep:sockel024"]
+sockel026 = ["yew023", "dep:sockel026"]
 
 # `Lang`, `Source` and `Catalog`, re-exported at the crate root. Not pinned:
 # it is released on its own, so a library's catalog outlives phrasebook's
@@ -44,6 +45,7 @@ tracing = { version = "0.1.44", default-features = false, optional = true }
 yew023 = { package = "yew", version = "0.23.0", optional = true }
 koine03 = { package = "koine", version = "0.3.0", default-features = false, features = ["locale"], optional = true }
 sockel024 = { version = "0.24", package = "sockel-core", optional = true }
+sockel026 = { version = "0.26", package = "sockel-core", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3.77", features = ["Document", "Element", "Navigator", "Storage", "Window"], optional = true }
@@ -57,6 +59,7 @@ intl-memoizer = { version = "0.5.3", optional = true }
 yew023 = { package = "yew", version = "0.23.0", features = ["ssr"] }
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 sockel = { version = "0.24", features = ["l10n", "save-bar", "pager"] }
+sockel026-ui = { version = "0.26", package = "sockel", features = ["l10n", "save-bar", "pager"] }
 
 [[example]]
 name = "tour"

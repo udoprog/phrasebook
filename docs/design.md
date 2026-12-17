@@ -217,6 +217,7 @@ alloc-only build is not a breaking change.
 | `koine03` | `phrasebook::koine03`: conversions between `Lang` and koine 0.3's `Language`, `Country` and `Locale`, koine's English names (`name`), `is_known` and the unknown-language warning | koine 0.3 (as `koine03`, feature `locale`); phrasebook-catalog's `koine03` |
 | `yew023` | `phrasebook::yew023`: trait impls on `Phrases`, `Lang` and `Language`, the `use_phrases` hooks, `PhrasesContext`, the no-provider helpers | yew 0.23 (as `yew023`); phrasebook-catalog's `yew023` |
 | `sockel024` | `phrasebook::sockel024`: sockel-core's `Translate` for `Phrases`, `catalog!` (sockel's catalogs from the app's `sockel::l10n::SOURCES`, so phrasebook never depends on sockel), the `Provide` component and `missing` | sockel-core 0.24 (as `sockel024`, released in lockstep with sockel); `yew023` |
+| `sockel026` | `phrasebook::sockel026`: sockel-core's `Translate` for `Phrases`, `catalog!` (sockel's catalogs from the app's `sockel::l10n::SOURCES`, so phrasebook never depends on sockel), the `Provide` component and `missing` | sockel-core 0.26 (as `sockel026`, released in lockstep with sockel); `yew023` |
 
 phrasebook-catalog's own features:
 
@@ -234,6 +235,14 @@ fluent upgrade is an internal change rather than a `fluent017` feature. yew is
 in the API (its traits, implemented on `Phrases`), hence `yew023`. koine is
 not 1.0 and its types appear in the API, hence `koine03` (see 2.8). web-sys appears nowhere in the API, so
 `browser` is unversioned. tracing is an internal dependency.
+
+sockel-core's traits and types appear in the API too, hence `sockel024` and
+`sockel026`. A newer version is added beside the older one, so apps still on
+sockel 0.24 keep working, and both features can be enabled at once. The two
+modules are one body (`src/sockel.rs`) built against each version, which
+holds while sockel-core's `l10n` API is the same in both; a version that
+changes it gets a module of its own. Only the module docs and `catalog!`,
+which names its module, are written per version.
 
 ### 2.2 `Lang`: a language identifier
 

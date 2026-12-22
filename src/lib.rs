@@ -228,6 +228,8 @@ mod args;
 mod phrasebook;
 #[cfg(feature = "std")]
 mod phrases;
+#[cfg(feature = "std")]
+mod syntax;
 
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 mod intl;

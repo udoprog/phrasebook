@@ -459,12 +459,26 @@ language with `tracing::warn!`, and format errors (a missing argument, say)
 once per id; a page re-renders often, and a warning per render would drown
 the console.
 
-**Selector numbers.** A variable a message selects on (`{ $count -> ...}`, at
-any depth) that is passed as a string spelling a number is formatted as that
-number, so `[one]` and `[1]` match whether the caller passed `1` or `"1"`.
-Other variables are left as written. This is livemix's rule; phrasebook works
-out each message's selector variables once, when it is first formatted, rather
-than walking the AST on every call (decision 13).
+**Selector numbers.** A variable a message selects on (`{ $count -> ...}` or
+`{ NUMBER($count) -> ...}`, at any depth) that is passed as a string spelling a
+number is formatted as that number, so `[one]` and `[1]` match whether the
+caller passed `1` or `"1"`. The variables selected on by the messages it refers
+to count as well, since those are formatted with the same arguments; a term's
+do not, since a term sees only the arguments the message gives it. Other
+variables are left as written.
+
+A string spells a number when it is a plain decimal: an optional `-`, ASCII
+digits, and an optional `.` with digits after it. The number replaces the string
+everywhere in the message, so what else `f64` parses stays a string: a person
+named `Nan` is not `NaN`, and `1e3` is not `1000`. So does a number with more
+than 15 significant digits, the most an `f64` always keeps, which would be shown
+with other digits than it was written with. Leading zeros are not kept: `"02"`
+is shown as `2`.
+
+This is livemix's rule, narrowed to plain decimals and extended to references
+and `NUMBER()`; phrasebook works out each message's selector variables once,
+when it is first formatted, rather than walking the AST on every call
+(decision 13).
 
 ### 2.6 Arguments
 
@@ -985,7 +999,7 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
     for components. The catalog types are the exception: they live in
     phrasebook-catalog (decision 10), for their own reasons.
 13. **Digits passed to a selector are numbers.** A selector variable given
-    a string that spells a number matches the numeric variants, as in
+    a string that spells a plain decimal matches the numeric variants, as in
     livemix (2.5), so callers that format counts themselves still get the
     right plural. The alternative, matching only real numbers, silently
     picks the default variant for `"3"`.

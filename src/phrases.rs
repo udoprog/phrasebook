@@ -230,10 +230,16 @@ impl Phrases {
 
     /// A message with arguments, or its id if nothing defines it.
     ///
-    /// A variable the message selects a variant on (`{ $count -> ... }`, at
-    /// any depth) that is passed as a string spelling a number is formatted
-    /// as that number, so `[one]` and `[1]` match whether the caller passed
-    /// `1` or `"1"`. Other variables are left as written.
+    /// A variable the message selects a variant on (`{ $count -> ... }` or
+    /// `{ NUMBER($count) -> ... }`, at any depth and in the messages it refers
+    /// to) that is passed as a string spelling a number is formatted as that
+    /// number, so `[one]` and `[1]` match whether the caller passed `1` or
+    /// `"1"`. Other variables are left as written.
+    ///
+    /// Only a plain decimal of at most 15 significant digits counts as a
+    /// number: an optional `-`, digits, and an optional `.` with digits after
+    /// it. Any other string, such as `"Nan"`, `"1e3"` or a long serial number,
+    /// is left as written too.
     pub fn msg(&self, id: &str, args: &Args<'_>) -> String {
         match self.try_msg(id, args) {
             Some(text) => text,

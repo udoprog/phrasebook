@@ -5,10 +5,12 @@ use std::fmt;
 use std::ptr;
 use std::rc::Rc;
 
+use fluent_bundle::types::FluentNumber;
 use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
 use fluent_syntax::ast;
 use unic_langid::LanguageIdentifier;
 
+use crate::syntax::walk;
 use crate::{Args, Catalog, Lang, Phrases, Source};
 
 /// Whether `id` (a message id, or a term id without its leading `-`) is
@@ -22,7 +24,7 @@ pub(crate) type Bundle = fluent_bundle::FluentBundle<FluentResource>;
 /// One language's resolved plain texts by id.
 type Texts = HashMap<Box<str>, Option<Rc<str>>>;
 
-/// The variables a message selects on.
+/// The variables a message, or one it refers to, selects on.
 type Selectors = Rc<[Box<str>]>;
 
 /// A supported language and its name in itself, for a language picker.
@@ -587,7 +589,7 @@ impl LangBundle {
 
         let args = match args {
             Some(args) if args.has_strings() => {
-                let selectors = self.selectors(id, pattern);
+                let selectors = self.selectors(id);
                 owned = numbered(&args.inner, &selectors);
                 owned.as_ref().or(Some(&args.inner))
             }
@@ -602,15 +604,42 @@ impl LangBundle {
         )
     }
 
-    /// The variables `id` selects a variant on, worked out once.
-    fn selectors(&self, id: &str, pattern: &ast::Pattern<&str>) -> Rc<[Box<str>]> {
+    /// The variables `id` selects a variant on, itself or through the messages
+    /// it refers to, which are formatted with the same arguments. Worked out
+    /// once. Terms see only the arguments given in the message.
+    fn selectors(&self, id: &str) -> Selectors {
         if let Some(selectors) = self.selectors.borrow().get(id) {
             return selectors.clone();
         }
 
-        let mut out = Vec::new();
-        selectors(pattern, &mut out);
-        let selectors: Rc<[Box<str>]> = out.into_iter().map(Box::from).collect();
+        let mut names = Vec::new();
+        let mut seen = HashSet::new();
+        let mut pending = vec![(id, None)];
+
+        while let Some((id, attribute)) = pending.pop() {
+            if !seen.insert((id, attribute)) {
+                continue;
+            }
+
+            let Some(pattern) = self.pattern(id, attribute) else {
+                continue;
+            };
+
+            walk(pattern, &mut |expression, is_selector| {
+                if is_selector
+                    && let Some(name) = number_variable(expression)
+                    && !names.contains(&name)
+                {
+                    names.push(name);
+                }
+
+                if let ast::InlineExpression::MessageReference { id, attribute } = expression {
+                    pending.push((id.name, attribute.as_ref().map(|a| a.name)));
+                }
+            });
+        }
+
+        let selectors = names.into_iter().map(Box::from).collect::<Selectors>();
 
         self.selectors
             .borrow_mut()
@@ -618,7 +647,19 @@ impl LangBundle {
 
         selectors
     }
+
+    fn pattern(&self, id: &str, attribute: Option<&str>) -> Option<&ast::Pattern<&str>> {
+        let message = self.bundle.get_message(id)?;
+
+        match attribute {
+            Some(attribute) => Some(message.get_attribute(attribute)?.value()),
+            None => message.value(),
+        }
+    }
 }
+
+/// The only function in a bundle.
+pub(crate) const NUMBER: &str = "NUMBER";
 
 /// A new empty bundle for `lang` with the built-in functions.
 pub(crate) fn new_bundle(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle {
@@ -680,62 +721,81 @@ pub(crate) fn entry_id<'s>(entry: &ast::Entry<&'s str>) -> Option<(String, &'s s
     }
 }
 
-/// The variables `pattern` picks a variant by, at any depth.
-pub(crate) fn selectors<'s>(pattern: &ast::Pattern<&'s str>, out: &mut Vec<&'s str>) {
-    for element in &pattern.elements {
-        if let ast::PatternElement::Placeable { expression } = element {
-            expression_selectors(expression, out);
+/// The variable `selector` reads a number from: `$x`, or `NUMBER($x)`.
+fn number_variable<'a>(selector: &ast::InlineExpression<&'a str>) -> Option<&'a str> {
+    match selector {
+        ast::InlineExpression::VariableReference { id } => Some(id.name),
+        ast::InlineExpression::FunctionReference { id, arguments } if id.name == NUMBER => {
+            number_variable(arguments.positional.first()?)
         }
-    }
-}
-
-fn expression_selectors<'s>(expression: &ast::Expression<&'s str>, out: &mut Vec<&'s str>) {
-    match expression {
-        ast::Expression::Select { selector, variants } => {
-            if let ast::InlineExpression::VariableReference { id } = selector
-                && !out.contains(&id.name)
-            {
-                out.push(id.name);
-            }
-
-            for variant in variants {
-                selectors(&variant.value, out);
-            }
-        }
-        ast::Expression::Inline(ast::InlineExpression::Placeable { expression }) => {
-            expression_selectors(expression, out);
-        }
-        ast::Expression::Inline(_) => {}
+        _ => None,
     }
 }
 
 /// `args` with every selected variable that is a number spelled as a string
 /// turned into that number, or `None` if there is none to turn.
 fn numbered<'a>(args: &'a FluentArgs<'_>, selected: &[Box<str>]) -> Option<FluentArgs<'a>> {
-    let is_selected = |name: &str| selected.iter().any(|s| **s == *name);
-
-    let spelled = |name: &str, value: &FluentValue<'_>| {
-        let FluentValue::String(text) = value else {
-            return false;
-        };
-
-        is_selected(name) && matches!(FluentValue::try_number(text), FluentValue::Number(_))
+    let number = |name: &str, value: &FluentValue<'_>| match value {
+        FluentValue::String(text) if selected.iter().any(|s| **s == *name) => decimal(text),
+        _ => None,
     };
 
-    if !args.iter().any(|(name, value)| spelled(name, value)) {
+    if !args
+        .iter()
+        .any(|(name, value)| number(name, value).is_some())
+    {
         return None;
     }
 
     let mut out = FluentArgs::with_capacity(args.iter().count());
 
     for (name, value) in args.iter() {
-        let value = match value {
-            FluentValue::String(text) if is_selected(name) => FluentValue::try_number(text),
-            value => value.clone(),
-        };
-
-        out.set(name, value);
+        match number(name, value) {
+            Some(number) => out.set(name, number),
+            None => out.set(name, value.clone()),
+        }
     }
 
     Some(out)
+}
+
+/// The number `text` spells as a plain decimal: an optional `-`, digits, and
+/// an optional `.` with digits after it. `None` for anything else, including
+/// what `f64` parses beyond that (`nan`, `inf`, `1e3`, `+5`, `.5`), and for a
+/// number an `f64` does not keep every digit of.
+fn decimal(text: &str) -> Option<FluentNumber> {
+    fn is_digits(text: &str) -> bool {
+        !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+
+    let (integer, fraction) = match unsigned.split_once('.') {
+        Some((integer, fraction)) => (integer, Some(fraction)),
+        None => (unsigned, None),
+    };
+
+    if !is_digits(integer) || !fraction.is_none_or(is_digits) {
+        return None;
+    }
+
+    let fraction = fraction.unwrap_or_default();
+
+    let significant = integer
+        .bytes()
+        .chain(fraction.bytes())
+        .skip_while(|&b| b == b'0')
+        .count();
+
+    let number = text.parse::<FluentNumber>().ok()?;
+
+    // Zero has only the digits written after its point. Any other number has
+    // to be in the range where an `f64` keeps `f64::DIGITS` of them.
+    let (digits, in_range) = if significant == 0 {
+        (fraction.len(), true)
+    } else {
+        (significant, number.value.is_normal())
+    };
+
+    (in_range && digits <= f64::DIGITS as usize).then_some(number)
 }

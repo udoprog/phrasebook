@@ -262,6 +262,146 @@ fn unselected_digits_stay_as_written() {
     assert_eq!(en.msg("items", &args!(count = "02")), "2 items");
 }
 
+static DIGITS: Catalog = Catalog::new(
+    "digits",
+    &[Source::new(
+        Lang::EN_US,
+        r#"
+seen = { $name ->
+    [you] You were seen
+   *[other] { $name } was seen
+}
+items = { $count ->
+    [one] One item
+   *[other] { $count } items
+}
+you-have = You have { items }
+nested = { $kind ->
+   *[any] So { you-have }
+}
+titled = Titled
+    .title = { $count ->
+        [one] One
+       *[other] Many
+    }
+by-attribute = { titled.title }
+number = { NUMBER($count, minimumFractionDigits: 0) ->
+    [one] One
+   *[other] Many
+}
+loop-a = { $count ->
+    [one] One
+   *[other] { loop-b }
+}
+loop-b = { $other ->
+    [one] Other one
+   *[other] { loop-a }
+}
+-term = { $count ->
+    [one] One
+   *[other] Term
+}
+with-term = { -term } { $count }
+"#,
+    )],
+);
+
+fn digits() -> Phrases {
+    init_tracing();
+    Phrases::from_catalog(&DIGITS)
+}
+
+#[test]
+fn only_plain_decimals_are_numbers() {
+    let phrases = digits();
+    let seen = |name: &str| phrases.msg("seen", &args!(name = name));
+
+    let as_written = [
+        "Nan",
+        "nan",
+        "Inf",
+        "Infinity",
+        "-inf",
+        "1e3",
+        "+5",
+        ".5",
+        "5.",
+        "-",
+        "--1",
+        "1.2.3",
+        "1 000",
+        "\u{0661}",
+        "",
+        // More significant digits than an `f64` always keeps.
+        "12345678901234567890",
+        "1234567890123456",
+        "0.1234567890123456",
+        "1.0000000000000000",
+        "0.00000000000000000000000",
+    ];
+
+    for text in as_written {
+        assert_eq!(seen(text), format!("{text} was seen"));
+    }
+
+    // Outside the range of an `f64`.
+    for text in [
+        format!("1{}", "0".repeat(400)),
+        format!("0.{}1", "0".repeat(400)),
+        format!("0.{}123456789012345", "0".repeat(310)),
+    ] {
+        assert_eq!(seen(&text), format!("{text} was seen"));
+    }
+
+    // Converted, which shows only in the leading zeros.
+    for (text, shown) in [
+        ("0", "0"),
+        ("007", "7"),
+        ("-02", "-2"),
+        ("0.1", "0.1"),
+        ("1.50", "1.50"),
+        ("0.00", "0.00"),
+        ("0000000000000000001", "1"),
+        ("123456789012345", "123456789012345"),
+        ("0.00000000000000000001", "0.00000000000000000001"),
+    ] {
+        assert_eq!(seen(text), format!("{shown} was seen"));
+    }
+}
+
+#[test]
+fn digit_strings_select_like_numbers() {
+    let phrases = digits();
+
+    for (id, one, two) in [
+        ("items", "One item", "2 items"),
+        ("you-have", "You have One item", "You have 2 items"),
+        ("nested", "So You have One item", "So You have 2 items"),
+        ("by-attribute", "One", "Many"),
+        ("number", "One", "Many"),
+    ] {
+        for (count, digits, expected) in [(1, "1", one), (2, "2", two)] {
+            let number = phrases.msg(id, &args!(kind = "x", count = count));
+            let string = phrases.msg(id, &args!(kind = "x", count = digits));
+            assert_eq!(number, expected, "{id}");
+            assert_eq!(string, expected, "{id}");
+        }
+    }
+
+    // Messages referring to each other, from either end.
+    assert_eq!(
+        phrases.msg("loop-a", &args!(count = "2", other = "1")),
+        "Other one"
+    );
+    assert_eq!(
+        phrases.msg("loop-b", &args!(count = "1", other = "2")),
+        "One"
+    );
+
+    // A term does not see the message's arguments.
+    assert_eq!(phrases.msg("with-term", &args!(count = "01")), "Term 01");
+}
+
 #[test]
 fn fallback_language() {
     let book = book();

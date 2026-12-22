@@ -10,8 +10,9 @@ use fluent_bundle::{FluentArgs, FluentValue};
 /// same-typed pairs, or [`Args::with`] and [`Args::set`].
 ///
 /// A variable a message selects a variant on that is passed as a string
-/// spelling a number is formatted as that number, so `"1"` matches `[one]`
-/// or `[1]` just as `1` does. See [`Phrases::msg`](crate::Phrases::msg).
+/// spelling a plain decimal is formatted as that number, so `"1"` matches
+/// `[one]` or `[1]` just as `1` does. See
+/// [`Phrases::msg`](crate::Phrases::msg).
 ///
 /// # Examples
 ///

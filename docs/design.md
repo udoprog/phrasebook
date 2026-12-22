@@ -26,9 +26,10 @@ This document records:
 5. the API's seams: which dependencies appear in it, what can grow without
    a breaking release, and what is deliberately left breaking-prone.
 
-The API sketches in section 2 match the crate as built. The crate docs (`src/lib.rs` and the items' own docs) are
-authoritative for the details, written in terms of behaviour rather than of
-the apps it came from; this document explains why the API is shaped as it is.
+The API sketches in section 2 match the crate as built. The crate docs
+(`src/lib.rs` and the items' own docs) are authoritative for the details,
+written in terms of behaviour rather than of the apps it came from; this
+document explains why the API is shaped as it is.
 
 ## 1. Survey
 
@@ -187,7 +188,7 @@ phrasebook's features of the same names turn them on. A later yew or koine
 is then an additive feature on phrasebook-catalog beside the old one, not a
 breaking release of it.
 
-phrasebook ships no components. The context type is the handle itself, so
+`yew023` ships no components. The context type is the handle itself, so
 an app provides it with yew's own `ContextProvider<Phrases>`, and a
 component reads it with the `use_phrases` hook, or keeps a `PhrasesContext`
 in a struct component. What `yew023` adds is trait impls on `Phrases` (and
@@ -202,7 +203,9 @@ would force yew to be a direct dependency under the key `yew`; watchword
 splits watchword-yew023 out for that reason. phrasebook depends on yew under
 the versioned key `yew023` (`yew023 = { package = "yew", version = "0.23",
 optional = true }`) and so stays one crate. A later yew is another module and
-feature beside it (`yew024`).
+feature beside it (`yew024`). The sockel features do ship one component,
+`Provide`; they use yew's macros by naming the dependency `yew` inside the
+crate (`extern crate yew023 as yew`).
 
 `std` is on by default; every other feature enables it. `alloc`, which
 `std` enables, adds nothing yet: the two exist so that a later
@@ -227,8 +230,8 @@ phrasebook-catalog's own features:
 | `koine03` | `phrasebook_catalog::koine03`: `TryFrom` between `Lang` and koine's `Locale` and `Language`, `language`, `country`, `locale`, `lang`, and `Error`, all re-exported from `phrasebook::koine03` | koine 0.3 (as `koine03`, feature `locale`) |
 | `yew023` | `ImplicitClone` for `Lang`, `IntoPropValue` from `Lang` into `AttrValue` and `Option<AttrValue>` | yew 0.23 (as `yew023`) |
 
-**Versioned dependencies.** Per the user's convention, a pre-1.0 dependency
-that appears in the public API is named after its version. fluent (0.17,
+**Versioned dependencies.** By convention, a pre-1.0 dependency that
+appears in the public API is named after its version. fluent (0.17,
 fluent-bundle 0.16) and unic-langid (0.9) are not 1.0 and are kept out of the
 API entirely: `Args`, `Value` and `Lang` are phrasebook's own types, so a
 fluent upgrade is an internal change rather than a `fluent017` feature. yew is
@@ -340,7 +343,9 @@ impl Phrasebook {
     pub fn phrases(&self, lang: Lang) -> Phrases;
     pub fn languages(&self) -> &[Language];
     pub fn fallback(&self) -> Lang;
-    /// Whether `lang` is declared.
+    /// Whether `catalog` was added, compared by identity.
+    pub fn has_catalog(&self, catalog: &Catalog) -> bool;
+    /// Whether `lang` is declared, or is the fallback.
     pub fn supports(&self, lang: Lang) -> bool;
     /// The best declared language for a list of preferred tags, most
     /// preferred first: an exact match, then the first declared language
@@ -425,6 +430,11 @@ impl Phrases {
     /// the chain defines it.
     pub fn try_text(&self, id: &str) -> Option<Rc<str>>;
     pub fn try_msg(&self, id: &str, args: &Args<'_>) -> Option<String>;
+    /// A number shown outside a message, formatted as numbers in messages.
+    pub fn number(&self, value: f64) -> String;
+    /// A message split where the translation places the argument `name`, for
+    /// markup in its place.
+    pub fn msg_around(&self, id: &str, args: &Args<'_>, name: &str) -> Around;
 }
 ```
 
@@ -451,7 +461,7 @@ the console.
 
 **Selector numbers.** A variable a message selects on (`{ $count -> ...}`, at
 any depth) that is passed as a string spelling a number is formatted as that
-number, so `[one]` and `[0]` match whether the caller passed `3` or `"3"`.
+number, so `[one]` and `[1]` match whether the caller passed `1` or `"1"`.
 Other variables are left as written. This is livemix's rule; phrasebook works
 out each message's selector variables once, when it is first formatted, rather
 than walking the AST on every call (decision 13).
@@ -525,7 +535,7 @@ preferring `de, sv` gets Swedish from mafia instead of English. Outside wasm
 
 ### 2.8 koine (`koine03`)
 
-koine (`~/repo/koine`, 0.1) has `Copy` value types over generated ISO
+koine (0.3) has `Copy` value types over generated ISO
 tables: `koine::Language` (an ISO 639-3 code, four bytes), `koine::Country`
 (an ISO 3166-1 alpha-2 code, four bytes) and `koine::Locale` (a language and
 an optional country, eight bytes), each with a `DEFAULT` sentinel that names
@@ -593,8 +603,26 @@ pub mod check {
         lang: Lang,
         libraries: &[&Catalog],
     ) -> Result<(), Problems>;
+    /// `catalog`, and `parity_with` for every language but the default.
+    pub fn all(catalog: &Catalog, libraries: &[&Catalog]) -> Result<(), Problems>;
     /// The message ids a catalog defines in one language, in file order.
     pub fn ids(catalog: &Catalog, lang: Lang) -> Vec<String>;
+    /// The message ids a catalog defines in any language.
+    pub fn all_ids(catalog: &Catalog) -> Vec<String>;
+    /// The ids the code asks for against those defined in `lang`, both ways.
+    pub fn coverage<'a>(
+        catalog: &Catalog,
+        lang: Lang,
+        asked: impl IntoIterator<Item = &'a str>,
+        libraries: &[&Catalog],
+    ) -> Result<(), Problems>;
+    /// The missing half of `coverage`, for ids built at runtime.
+    pub fn defines<'a>(
+        catalog: &Catalog,
+        lang: Lang,
+        ids: impl IntoIterator<Item = &'a str>,
+        libraries: &[&Catalog],
+    ) -> Result<(), Problems>;
 
     /// Every problem found, each naming its catalog and language; `Display`
     /// lists them one per line, so `check::catalog(&L10N).unwrap()` fails a
@@ -617,7 +645,7 @@ reported. Library ids are never required in the app.
 
 ### 2.10 Yew (`yew023`)
 
-phrasebook ships no components. The context type is `Phrases` itself, so an
+`yew023` ships no components. The context type is `Phrases` itself, so an
 app provides it with yew's own `ContextProvider<Phrases>` (army already does
 this with its `L10n`) and components read it with `use_phrases`, or a
 `PhrasesContext` in a struct component. The feature adds only this:
@@ -725,12 +753,12 @@ and translates watchword into Swedish by adding `watchword-*` messages to its
 own `sv-SE.ftl` (the app's catalog wins a duplicate id) until watchword ships
 `sv-SE` itself, checking them with `check::parity_with`. Without any provider, or with a provider that never added the
 catalog, watchword renders its built-in English, as it does today. That change
-is watchword's, on watchword's board.
+is watchword's own.
 
 ## 3. Wiring up the apps
 
-Each migration is its app's own card on its own board, after phrasebook is
-published (or path-depended on locally). The same steps apply to all three:
+Each app migrates on its own, after phrasebook is published (or path-depended
+on locally). The same steps apply to all three:
 add `phrasebook = { version = "0.1", features = ["yew023", "browser"] }`,
 remove `fluent`, `unic-langid` and `fluent-syntax`, turn `l10n.rs` into a
 catalog and a phrasebook constructor, and keep the `.ftl` files where they
@@ -906,7 +934,8 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
 4. **Catalogs in builder order, first wins.** Library ids are prefixed, so
    collisions are mistakes, except where an app deliberately overrides or
    translates a library message, which is why the app's catalog goes first
-   and wins. A duplicate is logged at build and fails `check::catalog`.
+   and wins. A duplicate is logged when the bundle is built; one within a
+   single source also fails `check::catalog`.
 5. **The context type is `Phrases`, provided and read with yew's own
    tools.** Every app's root owns the handle as app state and renders
    `ContextProvider<Phrases>`; components read it with `use_phrases` (or a
@@ -976,8 +1005,9 @@ the first release of each, so this is where they were made.
 | unic-langid, intl-memoizer | no | bundles are built from a `Lang` inside phrasebook |
 | web-sys, js-sys, wasm-bindgen | no | `browser` takes and returns `Lang`, `&str`, `String` and phrasebook's types, so it is unversioned |
 | tracing | no | log messages and their fields are diagnostics, not API |
-| yew | yes | only in `phrasebook::yew023` and phrasebook-catalog's `yew023` impls |
+| yew | yes | only in `phrasebook::yew023`, the `Provide` component of the sockel modules, and phrasebook-catalog's `yew023` impls |
 | koine | yes | only in `phrasebook::koine03` and `phrasebook_catalog::koine03` |
+| sockel-core | yes | only in `phrasebook::sockel024` and `phrasebook::sockel026`, and their `Translate` impls on `Phrases` |
 | phrasebook-catalog | yes | `Lang`, `ParseLangError`, `Source` and `Catalog`, re-exported at the root |
 
 The std types the API commits to are `Rc<str>` from `Phrases::text` (so a
@@ -988,7 +1018,8 @@ single-threaded wasm frontends.
 
 Features follow the versioned convention: `yew023` and `koine03` in both
 crates, and the same names on both sides so that phrasebook's forwards to
-phrasebook-catalog's. `std`, `alloc` and `browser` are unversioned because no
+phrasebook-catalog's, and `sockel024` and `sockel026` in phrasebook alone.
+`std`, `alloc` and `browser` are unversioned because no
 type of their dependencies appears in the API.
 
 ### 5.2 The phrasebook-catalog split
@@ -1058,7 +1089,7 @@ breaking release.
    object-safe lookup trait in phrasebook-catalog provided as the context,
    would put `Args` and formatting into the crate meant to rarely change,
    and every app would provide a trait object; the lockstep costs less while
-   the libraries are the user's own.
+   the libraries and phrasebook are maintained together.
 2. **`Lang` is a language and a region.** `parse` drops script, variant and
    extension subtags (`zh-Hant-TW` is `zh-TW`). The representation is
    private, but adding scripts would change what `parse`, equality,

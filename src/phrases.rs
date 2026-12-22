@@ -232,8 +232,8 @@ impl Phrases {
     ///
     /// A variable the message selects a variant on (`{ $count -> ... }`, at
     /// any depth) that is passed as a string spelling a number is formatted
-    /// as that number, so `[one]` and `[0]` match whether the caller passed
-    /// `3` or `"3"`. Other variables are left as written.
+    /// as that number, so `[one]` and `[1]` match whether the caller passed
+    /// `1` or `"1"`. Other variables are left as written.
     pub fn msg(&self, id: &str, args: &Args<'_>) -> String {
         match self.try_msg(id, args) {
             Some(text) => text,

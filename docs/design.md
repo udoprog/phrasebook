@@ -605,10 +605,11 @@ beside a later `koine04`, and it leaked a string for unknown languages.
 ```rust
 pub mod check {
     /// Every source parses; no id is defined twice; every id has the
-    /// catalog's prefix; every message formats without errors given
-    /// placeholder arguments.
+    /// catalog's prefix; every reference resolves, in every variant; every
+    /// message formats without errors given placeholder arguments.
     pub fn catalog(catalog: &Catalog) -> Result<(), Problems>;
-    /// `lang` defines exactly the ids of the catalog's default language.
+    /// `lang` defines exactly the ids of the catalog's default language, with
+    /// values where it has them and no variables it does not use.
     pub fn parity(catalog: &Catalog, lang: Lang) -> Result<(), Problems>;
     /// As `parity`, but an id in `lang` the default language lacks is
     /// accepted when one of `libraries` defines it in its default language.
@@ -617,7 +618,8 @@ pub mod check {
         lang: Lang,
         libraries: &[&Catalog],
     ) -> Result<(), Problems>;
-    /// `catalog`, and `parity_with` for every language but the default.
+    /// `catalog`, with references also resolved in `libraries`, and
+    /// `parity_with` for every language but the default.
     pub fn all(catalog: &Catalog, libraries: &[&Catalog]) -> Result<(), Problems>;
     /// The message ids a catalog defines in one language, in file order.
     pub fn ids(catalog: &Catalog, lang: Lang) -> Vec<String>;
@@ -649,6 +651,26 @@ pub mod check {
 These replace each app's "the catalog parses, every key resolves" tests and
 mafia's sv-SE parity test. livemix's vocabulary rules stay in livemix, built
 on `ids` and a `Phrases`.
+
+Formatting a message shows only the variant its arguments select, so
+references are checked by walking the syntax tree instead: messages, terms,
+attributes and functions in every variant, those in terms included. A broken
+reference is reported once, for the message or term it is written in, and a
+reference that leads back to its own message is reported in whichever variant
+it is. Formatting with placeholders still finds what the tree does not show,
+such as a message with too many placeables.
+
+A translation that uses a variable the default language's message does not is
+reported, since the code passes only the variables of the latter. The reverse is
+not, as a translation may leave one out on purpose. What counts is what a lookup
+shows: the variables of the message's value and of the messages it refers to,
+so moving part of a message into another one makes no difference. A message
+with only attributes is never found by a lookup, so it does not count as
+translating one with a value.
+
+`all` resolves references as a phrasebook with the `libraries` added does: the
+app's own source first, then each library's in the same language.
+`catalog` takes no libraries, so there a reference to one is a problem.
 
 An app that translates a library's messages in its own catalog (the
 `watchword-*` ids in an app's `sv-SE.ftl`, section 2.11) checks parity with

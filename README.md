@@ -105,8 +105,9 @@ quantity, such as a year, is passed as a string, or formatted with
 shown outside a message the same way.
 
 In an app's tests, [`check`] turns a catalog's problems (syntax errors,
-duplicate ids, ids outside the prefix, messages that do not format, and
-untranslated or extra messages) into failures. `check::all` runs every
+duplicate ids, ids outside the prefix, messages that do not format,
+references to nothing in any variant, untranslated or extra messages, and
+variables only a translation uses) into failures. `check::all` runs every
 check of a catalog in every language at once, naming the library catalogs
 the app translates, and `Phrasebook::has_catalog` asserts that a
 library's catalog was added. `check::coverage` compares the ids the code

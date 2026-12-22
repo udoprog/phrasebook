@@ -19,7 +19,7 @@ pub(crate) fn owns(catalog: &Catalog, id: &str) -> bool {
     catalog.prefix().is_none_or(|prefix| id.starts_with(prefix))
 }
 
-pub(crate) type Bundle = fluent_bundle::FluentBundle<FluentResource>;
+type Bundle<R = FluentResource> = fluent_bundle::FluentBundle<R>;
 
 /// One language's resolved plain texts by id.
 type Texts = HashMap<Box<str>, Option<Rc<str>>>;
@@ -662,7 +662,7 @@ impl LangBundle {
 pub(crate) const NUMBER: &str = "NUMBER";
 
 /// A new empty bundle for `lang` with the built-in functions.
-pub(crate) fn new_bundle(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle {
+pub(crate) fn new_bundle<R>(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle<R> {
     let langid = lang
         .to_string()
         .parse::<LanguageIdentifier>()

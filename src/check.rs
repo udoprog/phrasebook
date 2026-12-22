@@ -62,18 +62,50 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::iter;
+use std::ptr;
 
-use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
+use fluent_bundle::resolver::ResolverError;
+use fluent_bundle::resolver::errors::ReferenceKind;
+use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
 use fluent_syntax::ast;
 
-use crate::phrasebook::{entry_id, new_bundle, parse};
+use crate::phrasebook::{NUMBER, entry_id, new_bundle, parse};
+use crate::syntax::walk;
 use crate::{Catalog, Lang, Source};
 
+type Pattern<'a> = ast::Pattern<&'a str>;
+type Inline<'a> = ast::InlineExpression<&'a str>;
+
 /// Every source parses; no language has two sources; no id is defined
-/// twice in a source; every id has the catalog's prefix; and every message
-/// and attribute formats without errors, given a placeholder for every
-/// variable the source mentions.
+/// twice in a source; every id has the catalog's prefix; every reference to a
+/// message, term, attribute or function resolves and none leads back to where
+/// it started, in every variant and whether or not a message uses it; and
+/// every message and attribute formats without errors, given a placeholder for
+/// every variable it uses.
+///
+/// References resolve within the source they are in. For a catalog that refers
+/// to a library's messages or terms, [`all`] takes the libraries.
+///
+/// ```
+/// use phrasebook::{Catalog, Lang, Source, check};
+///
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "items = { $count ->\n    [one] One\n   *[other] { -brnad }\n}\n"),
+/// ]);
+///
+/// let problems = check::catalog(&APP).unwrap_err();
+/// assert_eq!(
+///     problems.to_string(),
+///     "app en-US: `items` does not format: Resolver error: Unknown term: -brnad"
+/// );
+/// ```
 pub fn catalog(catalog: &Catalog) -> Result<(), Problems> {
+    sources(catalog, &[])
+}
+
+/// [`catalog`], with references also resolved in `libraries`.
+fn sources(catalog: &Catalog, libraries: &[&Catalog]) -> Result<(), Problems> {
     let mut problems = Problems::default();
     let mut langs = HashSet::new();
 
@@ -86,13 +118,18 @@ pub fn catalog(catalog: &Catalog) -> Result<(), Problems> {
             continue;
         }
 
-        check_source(catalog, source, &mut report);
+        check_source(catalog, source, libraries, &mut report);
     }
 
     problems.into_result()
 }
 
-fn check_source(catalog: &Catalog, source: &Source, report: &mut dyn FnMut(String)) {
+fn check_source(
+    catalog: &Catalog,
+    source: &Source,
+    libraries: &[&Catalog],
+    report: &mut dyn FnMut(String),
+) {
     let resource = parse(source, |line, error| {
         report(format!("syntax error on line {line}: {error}"));
     });
@@ -112,66 +149,55 @@ fn check_source(catalog: &Catalog, source: &Source, report: &mut dyn FnMut(Strin
         }
     }
 
-    // Placeholders for every variable the source mentions: message
-    // references share their caller's arguments, so a message's own
-    // variables are not enough.
-    let mut variables = Vec::new();
+    let libraries = parse_all(libraries, source.lang());
+    let mut scope = Scope::default();
+    let mut bundle = new_bundle(source.lang(), false, false);
+
+    for resource in iter::once(&resource).chain(&libraries) {
+        scope.add(resource);
+        // Duplicates are reported above.
+        let _ = bundle.add_resource(resource);
+    }
+
+    let mut checked = HashSet::new();
 
     for entry in resource.entries() {
-        if let ast::Entry::Message(message) = entry {
-            if let Some(pattern) = &message.value {
-                pattern_variables(pattern, &mut variables);
-            }
-
-            for attribute in &message.attributes {
-                pattern_variables(&attribute.value, &mut variables);
-            }
-        }
-    }
-
-    let mut args = FluentArgs::new();
-
-    for name in variables {
-        args.set(name.to_owned(), FluentValue::from(1));
-    }
-
-    let ids = resource
-        .entries()
-        .filter_map(|entry| match entry {
-            ast::Entry::Message(m) => Some(m.id.name.to_owned()),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    let mut bundle = new_bundle(source.lang(), false, false);
-    // Duplicates are reported above.
-    let _ = bundle.add_resource(resource);
-
-    let mut reported = HashSet::new();
-
-    for id in ids {
-        if !reported.insert(id.clone()) {
-            continue;
-        }
-
-        let Some(message) = bundle.get_message(&id) else {
+        let Some((key, name)) = entry_id(entry) else {
             continue;
         };
 
-        let patterns = message
-            .value()
-            .map(|p| (None, p))
-            .into_iter()
-            .chain(message.attributes().map(|a| (Some(a.id()), a.value())));
+        // Only the first definition is ever used.
+        if !checked.insert(name) {
+            continue;
+        }
 
-        for (attribute, pattern) in patterns {
-            let mut errors = Vec::new();
-            let _ = bundle.format_pattern(pattern, Some(&args), &mut errors);
+        let (value, attributes, is_message) = match entry {
+            ast::Entry::Message(m) => (m.value.as_ref(), &m.attributes, true),
+            ast::Entry::Term(t) => (Some(&t.value), &t.attributes, false),
+            _ => continue,
+        };
 
-            let name = match attribute {
-                Some(attribute) => format!("{id}.{attribute}"),
-                None => id.clone(),
-            };
+        let patterns = value.map(|value| (key.clone(), value)).into_iter().chain(
+            attributes
+                .iter()
+                .map(|a| (format!("{key}.{}", a.id.name), &a.value)),
+        );
+
+        for (name, pattern) in patterns {
+            let mut errors = scope.reference_errors(pattern);
+
+            // A term is formatted as part of the messages using it.
+            if is_message {
+                let mut args = FluentArgs::new();
+
+                for variable in scope.variables(pattern).names {
+                    args.set(variable, FluentValue::from(1));
+                }
+
+                let mut found = Vec::new();
+                let _ = bundle.format_pattern(pattern, Some(&args), &mut found);
+                errors.extend(found.into_iter().filter(|e| !is_reference_error(e)));
+            }
 
             for error in errors {
                 report(format!("`{name}` does not format: {error}"));
@@ -180,9 +206,220 @@ fn check_source(catalog: &Catalog, source: &Source, report: &mut dyn FnMut(Strin
     }
 }
 
+/// Whether [`Scope::reference_errors`] finds `error`, and in the pattern it
+/// is in, where formatting reports it for every pattern that leads there.
+fn is_reference_error(error: &FluentError) -> bool {
+    match error {
+        FluentError::ResolverError(ResolverError::Reference(kind)) => {
+            !matches!(kind, ReferenceKind::Variable { .. })
+        }
+        FluentError::ResolverError(error) => {
+            matches!(error, ResolverError::NoValue(_) | ResolverError::Cyclic)
+        }
+        _ => false,
+    }
+}
+
+/// What parses of each catalog's source for `lang`.
+fn parse_all(catalogs: &[&Catalog], lang: Lang) -> Vec<FluentResource> {
+    catalogs
+        .iter()
+        .filter_map(|catalog| catalog.source(lang))
+        .map(|source| parse(source, |_, _| {}))
+        .collect()
+}
+
+/// What names refer to in one language, as in a phrasebook's bundle: the
+/// first definition of a name wins, and messages and terms share their names.
+#[derive(Default)]
+struct Scope<'a> {
+    entries: HashMap<&'a str, &'a ast::Entry<&'a str>>,
+}
+
+/// The variables a pattern uses, itself or through the messages it refers to.
+struct Variables<'a> {
+    names: Vec<&'a str>,
+    /// Whether every message it refers to was found, so none is left out.
+    complete: bool,
+}
+
+impl<'a> Scope<'a> {
+    fn new(resources: &'a [FluentResource]) -> Self {
+        let mut scope = Scope::default();
+
+        for resource in resources {
+            scope.add(resource);
+        }
+
+        scope
+    }
+
+    fn add(&mut self, resource: &'a FluentResource) {
+        for entry in resource.entries() {
+            if let Some((_, name)) = entry_id(entry) {
+                self.entries.entry(name).or_insert(entry);
+            }
+        }
+    }
+
+    fn message(&self, id: &str) -> Option<&'a ast::Message<&'a str>> {
+        match self.entries.get(id)? {
+            ast::Entry::Message(message) => Some(message),
+            _ => None,
+        }
+    }
+
+    fn term(&self, id: &str) -> Option<&'a ast::Term<&'a str>> {
+        match self.entries.get(id)? {
+            ast::Entry::Term(term) => Some(term),
+            _ => None,
+        }
+    }
+
+    /// The pattern `expression` refers to, `None` if it is not a reference to
+    /// one, or the error fluent formats it with.
+    fn resolve(&self, expression: &Inline<'a>) -> Result<Option<&'a Pattern<'a>>, ResolverError> {
+        let pattern = match expression {
+            ast::InlineExpression::MessageReference { id, attribute } => {
+                let message = self.message(id.name);
+
+                match (message, attribute) {
+                    (Some(message), Some(attribute)) => {
+                        find_attribute(&message.attributes, attribute.name)
+                    }
+                    (Some(message), None) => {
+                        let no_value = || ResolverError::NoValue(id.name.to_owned());
+                        Some(message.value.as_ref().ok_or_else(no_value)?)
+                    }
+                    (None, _) => None,
+                }
+            }
+            ast::InlineExpression::TermReference { id, attribute, .. } => {
+                let term = self.term(id.name);
+
+                match attribute {
+                    Some(attribute) => {
+                        term.and_then(|t| find_attribute(&t.attributes, attribute.name))
+                    }
+                    None => term.map(|t| &t.value),
+                }
+            }
+            ast::InlineExpression::FunctionReference { id, .. } if id.name != NUMBER => None,
+            _ => return Ok(None),
+        };
+
+        match pattern {
+            Some(pattern) => Ok(Some(pattern)),
+            None => Err(expression.into()),
+        }
+    }
+
+    /// The references in `pattern` that lead nowhere, each once, and whether
+    /// any leads back to it.
+    fn reference_errors(&self, pattern: &'a Pattern<'a>) -> Vec<FluentError> {
+        let mut errors = Vec::new();
+
+        walk(pattern, &mut |expression, _| {
+            if let Err(error) = self.resolve(expression) {
+                let error = FluentError::from(error);
+
+                if !errors.contains(&error) {
+                    errors.push(error);
+                }
+            }
+        });
+
+        if self.is_cyclic(pattern) {
+            errors.push(ResolverError::Cyclic.into());
+        }
+
+        errors
+    }
+
+    fn is_cyclic(&self, pattern: &'a Pattern<'a>) -> bool {
+        let mut seen = HashSet::new();
+        let mut pending = vec![pattern];
+        let mut cyclic = false;
+
+        while let Some(next) = pending.pop() {
+            walk(next, &mut |expression, _| {
+                if let Ok(Some(target)) = self.resolve(expression) {
+                    cyclic |= ptr::eq(target, pattern);
+
+                    if seen.insert(ptr::from_ref(target)) {
+                        pending.push(target);
+                    }
+                }
+            });
+        }
+
+        cyclic
+    }
+
+    /// A term's own variables are left out: they are the arguments the message
+    /// gives it.
+    fn variables(&self, pattern: &'a Pattern<'a>) -> Variables<'a> {
+        let mut out = Variables {
+            names: Vec::new(),
+            complete: true,
+        };
+
+        let mut seen = HashSet::new();
+        let mut pending = vec![pattern];
+
+        while let Some(next) = pending.pop() {
+            if !seen.insert(ptr::from_ref(next)) {
+                continue;
+            }
+
+            walk(next, &mut |expression, _| match expression {
+                ast::InlineExpression::VariableReference { id } => {
+                    if !out.names.contains(&id.name) {
+                        out.names.push(id.name);
+                    }
+                }
+                ast::InlineExpression::MessageReference { .. } => match self.resolve(expression) {
+                    Ok(target) => pending.extend(target),
+                    Err(_) => out.complete = false,
+                },
+                _ => {}
+            });
+        }
+
+        out
+    }
+}
+
+fn find_attribute<'a>(
+    attributes: &'a [ast::Attribute<&'a str>],
+    name: &str,
+) -> Option<&'a Pattern<'a>> {
+    let attribute = attributes.iter().find(|a| a.id.name == name)?;
+    Some(&attribute.value)
+}
+
 /// `lang` defines exactly the message ids of the catalog's default
-/// language (its first source). Terms are a translation's own business and
-/// are not compared.
+/// language (its first source), each with a value if it has one there, and
+/// uses no variable in a message that the default language's does not, which
+/// the code would not pass. Leaving a variable out is fine. Variables count
+/// where a lookup shows them: in a message's value and the messages it refers
+/// to. Terms are a translation's own business and are not compared.
+///
+/// ```
+/// use phrasebook::{Catalog, Lang, Source, check};
+///
+/// const SV_SE: Lang = Lang::new("sv-SE");
+///
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "hi = Hello { $name }\nbye = Bye\n"),
+///     Source::new(SV_SE, "hi = Hej { $namn }\nbye =\n    .title = Adjö\n"),
+/// ]);
+///
+/// let problems = check::parity(&APP, SV_SE).unwrap_err();
+/// assert_eq!(problems.to_string(), "\
+/// app sv-SE: `hi` uses `$namn`, which the message it translates does not
+/// app sv-SE: `bye` has no value, which the message it translates has");
+/// ```
 ///
 /// An app that translates a library's messages in its own catalog checks
 /// it with [`parity_with`] instead.
@@ -193,7 +430,8 @@ pub fn parity(catalog: &Catalog, lang: Lang) -> Result<(), Problems> {
 /// As [`parity`], for a catalog that also translates the messages of
 /// `libraries`: an id in `lang` that the catalog's default language lacks
 /// is accepted when one of `libraries` defines it in that library's default
-/// language. Library ids are never required in the catalog.
+/// language, whose message it is then compared to. Library ids are never
+/// required in the catalog.
 ///
 /// ```
 /// use phrasebook::{Catalog, Lang, Source, check};
@@ -253,8 +491,31 @@ pub fn parity_with(catalog: &Catalog, lang: Lang, libraries: &[&Catalog]) -> Res
         }
     }
 
+    let with_libraries = |catalog, lang| {
+        let catalogs = iter::once(catalog).chain(libraries.iter().copied());
+        parse_all(&catalogs.collect::<Vec<_>>(), lang)
+    };
+
+    let translation = with_libraries(catalog, lang);
+    let translation = Scope::new(&translation);
+
+    // The catalog's default language, and each library's.
+    let originals = iter::once(catalog)
+        .chain(libraries.iter().copied())
+        .filter_map(|catalog| Some(with_libraries(catalog, catalog.default_lang()?)))
+        .collect::<Vec<_>>();
+
+    let originals = originals
+        .iter()
+        .map(|resources| Scope::new(resources))
+        .collect::<Vec<_>>();
+
     for id in &actual {
         if expected_set.contains(id) || library_ids.contains(id) {
+            for message in differences(&translation, &originals, id) {
+                problems.push(catalog, lang, message);
+            }
+
             continue;
         }
 
@@ -270,9 +531,53 @@ pub fn parity_with(catalog: &Catalog, lang: Lang, libraries: &[&Catalog]) -> Res
     problems.into_result()
 }
 
+/// What keeps a lookup of `id` in `translation` from showing what it does in
+/// the default languages, `originals`. An app overriding a library's message in
+/// its default language too may use fewer variables there than the library
+/// passes, so one that any of `originals` uses is fine.
+fn differences(translation: &Scope<'_>, originals: &[Scope<'_>], id: &str) -> Vec<String> {
+    let Some(message) = translation.message(id) else {
+        return Vec::new();
+    };
+
+    let originals = originals
+        .iter()
+        .filter_map(|scope| Some(scope.variables(scope.message(id)?.value.as_ref()?)))
+        .collect::<Vec<_>>();
+
+    if originals.is_empty() {
+        return Vec::new();
+    }
+
+    let Some(value) = &message.value else {
+        return vec![format!(
+            "`{id}` has no value, which the message it translates has"
+        )];
+    };
+
+    if originals.iter().any(|original| !original.complete) {
+        return Vec::new();
+    }
+
+    translation
+        .variables(value)
+        .names
+        .into_iter()
+        .filter(|name| {
+            !originals
+                .iter()
+                .any(|original| original.names.contains(name))
+        })
+        .map(|name| format!("`{id}` uses `${name}`, which the message it translates does not"))
+        .collect()
+}
+
 /// Every check of a catalog in one report: [`catalog`], and
 /// [`parity_with`] `libraries` for every language besides the default, so a
 /// language added later is checked without touching the test.
+///
+/// A reference may also be to a message or term that one of `libraries`
+/// defines in the same language, as in a phrasebook with their catalogs added.
 ///
 /// ```
 /// use phrasebook::{Catalog, Lang, Source, check};
@@ -294,7 +599,7 @@ pub fn parity_with(catalog: &Catalog, lang: Lang, libraries: &[&Catalog]) -> Res
 /// ```
 pub fn all(catalog: &Catalog, libraries: &[&Catalog]) -> Result<(), Problems> {
     let mut problems = Problems::default();
-    problems.extend(self::catalog(catalog));
+    problems.extend(sources(catalog, libraries));
 
     let default = catalog.default_lang();
     let mut seen = HashSet::new();
@@ -338,8 +643,8 @@ pub fn all_ids(catalog: &Catalog) -> Vec<String> {
 }
 
 /// The ids the code asks for against the ids the catalog defines in `lang`:
-/// an asked id that neither the catalog nor any of `libraries` defines is
-/// missing, and a catalog id that nobody asked for is unused, unless one of
+/// an asked id that neither the catalog nor any of `libraries` defines with a
+/// value is missing, and a catalog id that nobody asked for is unused, unless one of
 /// `libraries` defines it (the app translating or overriding a library's
 /// message).
 ///
@@ -378,31 +683,17 @@ pub fn coverage<'a>(
         return problems.into_result();
     }
 
-    let defined = ids(catalog, lang);
-    let defined_set = defined.iter().map(String::as_str).collect::<HashSet<_>>();
-    let library_ids = libraries
-        .iter()
-        .flat_map(|library| all_ids(library))
-        .collect::<HashSet<_>>();
+    let defined = definitions(catalog, lang);
+    let library_ids = library_definitions(libraries);
+    let asked = asked.into_iter().collect::<Vec<_>>();
+    let asked_set = asked.iter().copied().collect::<HashSet<_>>();
 
-    let mut asked_set = HashSet::new();
-
-    for id in asked {
-        if !asked_set.insert(id) {
-            continue;
-        }
-
-        if !defined_set.contains(id) && !library_ids.contains(id) {
-            problems.push(
-                catalog,
-                lang,
-                format!("`{id}` is asked for but not defined"),
-            );
-        }
+    for message in missing(asked, &defined, &library_ids) {
+        problems.push(catalog, lang, message);
     }
 
-    for id in &defined {
-        if !asked_set.contains(id.as_str()) && !library_ids.contains(id) {
+    for (id, _) in &defined {
+        if !asked_set.contains(id.as_str()) && !library_ids.contains_key(id) {
             problems.push(
                 catalog,
                 lang,
@@ -414,7 +705,7 @@ pub fn coverage<'a>(
     problems.into_result()
 }
 
-/// Every id in `ids` is defined in `lang` by the catalog or one of
+/// Every id in `ids` is defined with a value in `lang` by the catalog or one of
 /// `libraries`: the missing half of [`coverage`] alone, for ids the code
 /// builds at runtime.
 ///
@@ -437,91 +728,89 @@ pub fn defines<'a>(
     libraries: &[&Catalog],
 ) -> Result<(), Problems> {
     let mut problems = Problems::default();
-    let defined = self::ids(catalog, lang);
-    let defined = defined.iter().map(String::as_str).collect::<HashSet<_>>();
-    let library_ids = libraries
-        .iter()
-        .flat_map(|library| all_ids(library))
-        .collect::<HashSet<_>>();
-    let mut seen = HashSet::new();
+    let defined = definitions(catalog, lang);
 
-    for id in ids {
-        if seen.insert(id) && !defined.contains(id) && !library_ids.contains(id) {
-            problems.push(
-                catalog,
-                lang,
-                format!("`{id}` is asked for but not defined"),
-            );
-        }
+    for message in missing(ids, &defined, &library_definitions(libraries)) {
+        problems.push(catalog, lang, message);
     }
 
     problems.into_result()
 }
 
-/// The message ids a catalog defines in `lang`, in file order, each once.
-/// Empty if the catalog has no source for `lang`. Whatever parses is
-/// listed, so a source with syntax errors still lists the rest.
-pub fn ids(catalog: &Catalog, lang: Lang) -> Vec<String> {
-    let Some(source) = catalog.source(lang) else {
-        return Vec::new();
-    };
+/// What is wrong with each id in `asked` that a lookup does not find. An id
+/// the catalog defines hides the libraries' even when it has no value.
+fn missing<'a>(
+    asked: impl IntoIterator<Item = &'a str>,
+    defined: &[(String, bool)],
+    library_ids: &HashMap<String, bool>,
+) -> Vec<String> {
+    let defined = defined
+        .iter()
+        .map(|(id, has_value)| (id.as_str(), has_value))
+        .collect::<HashMap<_, _>>();
 
-    let resource: FluentResource = parse(source, |_, _| {});
-    let mut seen = HashMap::new();
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
 
-    for entry in resource.entries() {
-        if let ast::Entry::Message(m) = entry
-            && seen.insert(m.id.name, ()).is_none()
-        {
-            out.push(m.id.name.to_owned());
+    for id in asked {
+        if !seen.insert(id) {
+            continue;
+        }
+
+        match defined.get(id).copied().or_else(|| library_ids.get(id)) {
+            Some(true) => {}
+            Some(false) => out.push(format!("`{id}` is asked for but has no value")),
+            None => out.push(format!("`{id}` is asked for but not defined")),
         }
     }
 
     out
 }
 
-fn pattern_variables<'s>(pattern: &ast::Pattern<&'s str>, out: &mut Vec<&'s str>) {
-    for element in &pattern.elements {
-        if let ast::PatternElement::Placeable { expression } = element {
-            expression_variables(expression, out);
+/// The ids `libraries` define in any language, and whether one has a value.
+fn library_definitions(libraries: &[&Catalog]) -> HashMap<String, bool> {
+    let mut out = HashMap::new();
+
+    for library in libraries {
+        for lang in library.languages() {
+            for (id, has_value) in definitions(library, lang) {
+                *out.entry(id).or_default() |= has_value;
+            }
         }
     }
+
+    out
 }
 
-fn expression_variables<'s>(expression: &ast::Expression<&'s str>, out: &mut Vec<&'s str>) {
-    match expression {
-        ast::Expression::Select { selector, variants } => {
-            inline_variables(selector, out);
-
-            for variant in variants {
-                pattern_variables(&variant.value, out);
-            }
-        }
-        ast::Expression::Inline(inline) => inline_variables(inline, out),
-    }
+/// The message ids a catalog defines in `lang`, in file order, each once.
+/// Empty if the catalog has no source for `lang`. Whatever parses is
+/// listed, so a source with syntax errors still lists the rest.
+pub fn ids(catalog: &Catalog, lang: Lang) -> Vec<String> {
+    definitions(catalog, lang)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
 }
 
-fn inline_variables<'s>(inline: &ast::InlineExpression<&'s str>, out: &mut Vec<&'s str>) {
-    match inline {
-        ast::InlineExpression::VariableReference { id } => {
-            if !out.contains(&id.name) {
-                out.push(id.name);
-            }
-        }
-        ast::InlineExpression::FunctionReference { arguments, .. } => {
-            for argument in &arguments.positional {
-                inline_variables(argument, out);
-            }
+/// [`ids`], and whether each has a value, which a lookup needs.
+fn definitions(catalog: &Catalog, lang: Lang) -> Vec<(String, bool)> {
+    let Some(source) = catalog.source(lang) else {
+        return Vec::new();
+    };
 
-            for argument in &arguments.named {
-                inline_variables(&argument.value, out);
-            }
+    let resource = parse(source, |_, _| {});
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+
+    for entry in resource.entries() {
+        if let ast::Entry::Message(m) = entry
+            && seen.insert(m.id.name)
+        {
+            out.push((m.id.name.to_owned(), m.value.is_some()));
         }
-        ast::InlineExpression::Placeable { expression } => expression_variables(expression, out),
-        // A term's arguments are its own scope.
-        _ => {}
     }
+
+    out
 }
 
 /// The problems a check found, one per line when displayed.

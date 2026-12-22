@@ -858,6 +858,273 @@ app de-DE: `c` is defined neither in en-US nor in any given library"
     assert_eq!(check::all_ids(&ALL), ["a", "b", "lib-sign-in", "c"]);
 }
 
+fn messages(result: Result<(), check::Problems>) -> Vec<String> {
+    match result {
+        Ok(()) => Vec::new(),
+        Err(problems) => problems.iter().map(|p| p.to_string()).collect(),
+    }
+}
+
+#[test]
+fn check_references_in_every_variant() {
+    static BROKEN: Catalog = Catalog::new(
+        "app",
+        &[Source::new(
+            Lang::EN_US,
+            r#"
+items = { $count ->
+    [one] One
+   *[other] { $count } { -brnad } { missing } { missing } { NOPE() }
+}
+kind = { $kind ->
+    [a] { items.title }
+   *[other] { -brand.nope ->
+        [x] X
+       *[other] Other
+    }
+}
+selector = { NOPE($count) ->
+    [one] One
+   *[other] Many
+}
+nested = { NUMBER($count) ->
+    [one] { $kind ->
+        [a] { valueless }
+       *[other] B
+    }
+   *[other] C
+}
+valueless =
+    .title = Title { -gone }
+-brand = Acme { gone }
+    .gender = { $x ->
+        [a] { lost }
+       *[other] b
+    }
+uses-items = { items }
+"#,
+        )],
+    );
+
+    assert_eq!(
+        messages(check::catalog(&BROKEN)),
+        [
+            "app en-US: `items` does not format: Resolver error: Unknown term: -brnad",
+            "app en-US: `items` does not format: Resolver error: Unknown message: missing",
+            "app en-US: `items` does not format: Resolver error: Unknown function: NOPE()",
+            "app en-US: `kind` does not format: Resolver error: Unknown attribute: items.title",
+            "app en-US: `kind` does not format: Resolver error: Unknown attribute: -brand.nope",
+            "app en-US: `selector` does not format: Resolver error: Unknown function: NOPE()",
+            "app en-US: `nested` does not format: Resolver error: No value: valueless",
+            "app en-US: `valueless.title` does not format: Resolver error: Unknown term: -gone",
+            "app en-US: `-brand` does not format: Resolver error: Unknown message: gone",
+            "app en-US: `-brand.gender` does not format: Resolver error: Unknown message: lost",
+        ]
+    );
+}
+
+#[test]
+fn check_cycles() {
+    static CYCLES: Catalog = Catalog::new(
+        "app",
+        &[Source::new(
+            Lang::EN_US,
+            r#"
+a = { $x ->
+    [one] One
+   *[other] { b }
+}
+b = { -c }
+-c = { a }
+into-the-cycle = { a }
+own-attribute = { own-attribute.title }
+    .title = Title
+twice = { own-attribute } { own-attribute }
+"#,
+        )],
+    );
+
+    let cyclic = "does not format: Resolver error: Cyclical dependency detected";
+
+    assert_eq!(
+        messages(check::catalog(&CYCLES)),
+        ["a", "b", "-c"].map(|id| format!("app en-US: `{id}` {cyclic}"))
+    );
+}
+
+#[test]
+fn check_formats_with_placeholders() {
+    // More placeables than fluent formats in one message, which only
+    // formatting it finds.
+    let source = format!("many ={}\n", " { $x }".repeat(101));
+    let source: &'static str = Box::leak(source.into_boxed_str());
+    let sources: &'static [Source] = Box::leak(Box::new([Source::new(Lang::EN_US, source)]));
+
+    assert_eq!(
+        messages(check::catalog(&Catalog::new("app", sources))),
+        ["app en-US: `many` does not format: Resolver error: Too many placeables"]
+    );
+}
+
+#[test]
+fn check_variables_of_a_translation() {
+    static NAMES: Catalog = Catalog::new(
+        "app",
+        &[
+            Source::new(
+                Lang::EN_US,
+                r#"
+hi = Hello { $name }
+drops = { $count } of { $limit }
+refers = { greeting }
+greeting = Hello { $name }
+plain = Plain
+selects = { $count } items
+broken = { missing }
+"#,
+            ),
+            Source::new(
+                SV_SE,
+                r#"
+hi = Hej { $namn }
+drops = { $count }
+refers = Hej { $name }
+greeting = Hej { $name }
+plain = { greeting }
+selects = { $antal ->
+    [one] En
+   *[other] { $count }
+}
+broken = { $anything }
+"#,
+            ),
+        ],
+    );
+
+    assert_eq!(
+        messages(check::parity(&NAMES, SV_SE)),
+        [
+            "app sv-SE: `hi` uses `$namn`, which the message it translates does not",
+            "app sv-SE: `plain` uses `$name`, which the message it translates does not",
+            "app sv-SE: `selects` uses `$antal`, which the message it translates does not",
+        ]
+    );
+
+    // A library's message is compared to the library's, also when the app
+    // overrides it with fewer variables in its default language.
+    static TRANSLATING: Catalog = Catalog::new(
+        "app",
+        &[
+            Source::new(Lang::EN_US, "lib-delete = Delete\n"),
+            Source::new(SV_SE, "lib-delete = Ta bort { $name }\n"),
+            Source::new(DE_DE, "lib-delete = { $nam } löschen\n"),
+        ],
+    );
+
+    assert_eq!(
+        messages(check::all(&TRANSLATING, &[&LIB])),
+        ["app de-DE: `lib-delete` uses `$nam`, which the message it translates does not"]
+    );
+}
+
+#[test]
+fn check_messages_without_a_value() {
+    static ATTRIBUTES: Catalog = Catalog::new(
+        "app",
+        &[
+            Source::new(Lang::EN_US, "hi = Hello\nmenu =\n    .title = Menu\n"),
+            Source::new(
+                SV_SE,
+                "hi =\n    .title = Hej\nmenu =\n    .title = Meny\nlib-sign-in =\n    .title = Logga in\n",
+            ),
+        ],
+    );
+
+    assert_eq!(
+        messages(check::all(&ATTRIBUTES, &[&LIB])),
+        [
+            "app sv-SE: `hi` has no value, which the message it translates has",
+            "app sv-SE: `lib-sign-in` has no value, which the message it translates has",
+        ]
+    );
+
+    // Not translated, as far as a lookup goes.
+    let book = Phrasebook::builder()
+        .language(Lang::EN_US, "English")
+        .language(SV_SE, "Svenska")
+        .catalog(&ATTRIBUTES)
+        .catalog(&LIB)
+        .build();
+    let sv = book.phrases(SV_SE);
+    assert_eq!(&*sv.text("hi"), "Hello");
+    assert_eq!(&*sv.text("lib-sign-in"), "Sign in");
+
+    assert_eq!(
+        messages(check::coverage(&ATTRIBUTES, SV_SE, ["hi"], &[&LIB])),
+        [
+            "app sv-SE: `hi` is asked for but has no value",
+            "app sv-SE: `menu` is defined but never asked for",
+        ]
+    );
+    assert_eq!(
+        messages(check::defines(
+            &ATTRIBUTES,
+            SV_SE,
+            ["lib-sign-in", "lib-delete"],
+            &[&LIB]
+        )),
+        ["app sv-SE: `lib-sign-in` is asked for but has no value"]
+    );
+}
+
+#[test]
+fn check_references_to_libraries() {
+    static BRANDED: Catalog = Catalog::new(
+        "lib",
+        &[
+            Source::new(
+                Lang::EN_US,
+                "-lib-brand = Acme\nlib-hi = Welcome to { -lib-brand }\nlib-name = Hi { $name }\n",
+            ),
+            Source::new(
+                SV_SE,
+                "-lib-brand = Acme\nlib-hi = Hej\nlib-name = Hej { $name }\n",
+            ),
+        ],
+    )
+    .with_prefix("lib-");
+
+    static APP: Catalog = Catalog::new(
+        "app",
+        &[
+            Source::new(Lang::EN_US, "t = T { lib-name }\n"),
+            Source::new(SV_SE, "t = T { $name }\nlib-hi = Till { -lib-brand }\n"),
+            // The library has no German, so its term is not in that bundle.
+            Source::new(DE_DE, "t = T\nlib-hi = Zu { -lib-brand }\n"),
+        ],
+    );
+
+    let german = "app de-DE: `lib-hi` does not format: Resolver error: Unknown term: -lib-brand";
+
+    assert_eq!(messages(check::all(&APP, &[&BRANDED])), [german]);
+    assert_eq!(
+        messages(check::catalog(&APP)),
+        [
+            "app en-US: `t` does not format: Resolver error: Unknown message: lib-name",
+            "app sv-SE: `lib-hi` does not format: Resolver error: Unknown term: -lib-brand",
+            german,
+        ]
+    );
+
+    let book = Phrasebook::builder()
+        .language(Lang::EN_US, "English")
+        .language(SV_SE, "Svenska")
+        .catalog(&APP)
+        .catalog(&BRANDED)
+        .build();
+    assert_eq!(&*book.phrases(SV_SE).text("lib-hi"), "Till Acme");
+}
+
 #[test]
 fn check_coverage() {
     // Asked twice, asked and missing, defined only by the library, and

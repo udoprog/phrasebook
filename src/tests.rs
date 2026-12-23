@@ -1126,6 +1126,120 @@ fn check_references_to_libraries() {
 }
 
 #[test]
+fn a_message_and_a_term_share_a_name() {
+    static TERM_FIRST: Catalog = Catalog::new(
+        "app",
+        &[Source::new(
+            Lang::EN_US,
+            "-brand = Acme\nbrand = Our brand\nhi = Hi { -brand }\n",
+        )],
+    );
+    static MESSAGE_FIRST: Catalog = Catalog::new(
+        "app",
+        &[Source::new(
+            Lang::EN_US,
+            "brand = Our brand\n-brand = Acme\nhi = Hi { -brand }\n",
+        )],
+    );
+
+    let shared = "as a message and a term cannot share a name";
+
+    assert_eq!(
+        messages(check::catalog(&TERM_FIRST)),
+        [format!(
+            "app en-US: `brand` is hidden by `-brand`, {shared}"
+        )]
+    );
+    assert_eq!(
+        messages(check::catalog(&MESSAGE_FIRST)),
+        [
+            format!("app en-US: `-brand` is hidden by `brand`, {shared}"),
+            "app en-US: `hi` does not format: Resolver error: Unknown term: -brand".to_owned(),
+        ]
+    );
+
+    let warnings = Counter::default();
+
+    with_warnings(&warnings, || {
+        let phrases = |catalog| {
+            Phrasebook::builder()
+                .language(Lang::EN_US, "English")
+                .catalog(catalog)
+                .build()
+                .phrases(Lang::EN_US)
+        };
+
+        let term_first = phrases(&TERM_FIRST);
+        assert_eq!(&*term_first.text("hi"), "Hi Acme");
+        assert_eq!(warnings.count(), 1);
+        assert_eq!(term_first.try_text("brand"), None);
+
+        let message_first = phrases(&MESSAGE_FIRST);
+        assert_eq!(&*message_first.text("brand"), "Our brand");
+        assert_eq!(warnings.count(), 2);
+    });
+}
+
+#[test]
+fn a_message_hides_a_term_of_a_library() {
+    static BRANDED: Catalog = Catalog::new(
+        "lib",
+        &[Source::new(
+            Lang::EN_US,
+            "-lib-brand = Acme\nlib-name = Name\nlib-hi = Hi { -lib-brand }\n",
+        )],
+    )
+    .with_prefix("lib-");
+    static MESSAGE: Catalog = Catalog::new(
+        "app",
+        &[Source::new(Lang::EN_US, "lib-brand = Our brand\n")],
+    );
+    static TERM: Catalog =
+        Catalog::new("app", &[Source::new(Lang::EN_US, "-lib-name = Our name\n")]);
+    static OVERRIDE: Catalog =
+        Catalog::new("app", &[Source::new(Lang::EN_US, "-lib-brand = Ours\n")]);
+
+    let shared = "as a message and a term cannot share a name";
+
+    for (app, expected) in [
+        (
+            &MESSAGE,
+            Some(format!(
+                "app en-US: `lib-brand` hides a library's `-lib-brand`, {shared}"
+            )),
+        ),
+        (
+            &TERM,
+            Some(format!(
+                "app en-US: `-lib-name` hides a library's `lib-name`, {shared}"
+            )),
+        ),
+        (&OVERRIDE, None),
+    ] {
+        check::catalog(app).unwrap();
+        assert_eq!(
+            messages(check::all(app, &[&BRANDED])),
+            Vec::from_iter(expected.clone())
+        );
+
+        // Logged even inside the library's prefix, where an override is not.
+        let warnings = Counter::default();
+
+        with_warnings(&warnings, || {
+            Phrasebook::builder()
+                .language(Lang::EN_US, "English")
+                .catalog(app)
+                .catalog(&BRANDED)
+                .build()
+                .phrases(Lang::EN_US)
+                .try_text("nope");
+        });
+
+        assert_eq!(warnings.count(), usize::from(expected.is_some()));
+    }
+}
+
+#[test]
 fn check_coverage() {
     // Asked twice, asked and missing, defined only by the library, and
     // an app translation of a library id that nobody asks for.

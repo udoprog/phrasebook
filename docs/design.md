@@ -604,7 +604,8 @@ beside a later `koine04`, and it leaked a string for unknown languages.
 
 ```rust
 pub mod check {
-    /// Every source parses; no id is defined twice; every id has the
+    /// Every source parses; no id is defined twice, nor a message and a
+    /// term with the same name; every id has the
     /// catalog's prefix; every reference resolves, in every variant; every
     /// message formats without errors given placeholder arguments.
     pub fn catalog(catalog: &Catalog) -> Result<(), Problems>;
@@ -971,7 +972,11 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
    collisions are mistakes, except where an app deliberately overrides or
    translates a library message, which is why the app's catalog goes first
    and wins. A duplicate is logged when the bundle is built; one within a
-   single source also fails `check::catalog`.
+   single source also fails `check::catalog`. Fluent keeps messages and terms
+   under the same names, so `brand` after `-brand` is dropped as well, and the
+   other way around. That is never a deliberate override: it is a warning even
+   inside a library's prefix, and `check::catalog` reports it, as `check::all`
+   does between the app and its `libraries`.
 5. **The context type is `Phrases`, provided and read with yew's own
    tools.** Every app's root owns the handle as app state and renders
    `ContextProvider<Phrases>`; components read it with `use_phrases` (or a

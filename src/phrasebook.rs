@@ -419,9 +419,9 @@ impl Inner {
 
     fn build_bundle(&self, lang: Lang) -> LangBundle {
         let mut bundle = new_bundle(lang, self.use_isolating, self.locale_numbers);
-        // Where each id was first defined, by catalog index and name; terms
-        // keep their leading `-`, as they are a namespace of their own.
-        let mut seen = HashMap::<String, (usize, &str)>::new();
+        // The first definition of each name: its catalog's index and name, and
+        // its key. The bundle keeps only that one, message or term.
+        let mut seen = HashMap::<String, (usize, &str, String)>::new();
 
         for (index, catalog) in self.catalogs.iter().enumerate() {
             let Some(source) = catalog.source(lang) else {
@@ -448,9 +448,21 @@ impl Inner {
                     );
                 }
 
-                match seen.entry(key.to_owned()) {
+                match seen.entry(name.to_owned()) {
                     Entry::Vacant(e) => {
-                        e.insert((index, catalog.name()));
+                        e.insert((index, catalog.name(), key));
+                    }
+                    Entry::Occupied(e) if e.get().2 != key => {
+                        let (_, first, by_id) = e.get();
+
+                        tracing::warn!(
+                            catalog = catalog.name(),
+                            by = first,
+                            by_id,
+                            %lang,
+                            id = key,
+                            "phrasebook: a message and a term share a name; the first wins"
+                        );
                     }
                     Entry::Occupied(e) if e.get().0 == index => {
                         tracing::warn!(
@@ -461,7 +473,7 @@ impl Inner {
                         );
                     }
                     Entry::Occupied(e) => {
-                        let (_, first) = *e.get();
+                        let (_, first, _) = *e.get();
 
                         // An earlier catalog defining an id inside a later
                         // catalog's prefix is an app overriding or

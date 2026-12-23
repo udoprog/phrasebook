@@ -60,7 +60,8 @@
 //!
 //! [`Phrasebook::has_catalog`]: crate::Phrasebook::has_catalog
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::collections::hash_map::{Entry, HashMap};
 use std::fmt;
 use std::iter;
 use std::ptr;
@@ -78,7 +79,8 @@ type Pattern<'a> = ast::Pattern<&'a str>;
 type Inline<'a> = ast::InlineExpression<&'a str>;
 
 /// Every source parses; no language has two sources; no id is defined
-/// twice in a source; every id has the catalog's prefix; every reference to a
+/// twice in a source, nor a message and a term with the same name, of which
+/// only the first can be used; every id has the catalog's prefix; every reference to a
 /// message, term, attribute or function resolves and none leads back to where
 /// it started, in every variant and whether or not a message uses it; and
 /// every message and attribute formats without errors, given a placeholder for
@@ -134,11 +136,20 @@ fn check_source(
         report(format!("syntax error on line {line}: {error}"));
     });
 
-    let mut seen = HashSet::new();
+    let mut first = HashMap::new();
 
     for (key, name) in resource.entries().filter_map(entry_id) {
-        if !seen.insert(key.clone()) {
-            report(format!("`{key}` is defined twice"));
+        match first.entry(name) {
+            Entry::Vacant(e) => {
+                e.insert(key.clone());
+            }
+            Entry::Occupied(e) if *e.get() == key => {
+                report(format!("`{key}` is defined twice"));
+            }
+            Entry::Occupied(e) => report(format!(
+                "`{key}` is hidden by `{}`, as a message and a term cannot share a name",
+                e.get()
+            )),
         }
 
         if !crate::phrasebook::owns(catalog, name) {
@@ -155,8 +166,20 @@ fn check_source(
 
     for resource in iter::once(&resource).chain(&libraries) {
         scope.add(resource);
-        // Duplicates are reported above.
+        // Duplicates are reported on their own.
         let _ = bundle.add_resource(resource);
+    }
+
+    let library_ids = libraries.iter().flat_map(FluentResource::entries);
+
+    for (key, name) in library_ids.filter_map(entry_id) {
+        if let Some(by) = first.get(name)
+            && *by != key
+        {
+            report(format!(
+                "`{by}` hides a library's `{key}`, as a message and a term cannot share a name"
+            ));
+        }
     }
 
     let mut checked = HashSet::new();
@@ -577,7 +600,9 @@ fn differences(translation: &Scope<'_>, originals: &[Scope<'_>], id: &str) -> Ve
 /// language added later is checked without touching the test.
 ///
 /// A reference may also be to a message or term that one of `libraries`
-/// defines in the same language, as in a phrasebook with their catalogs added.
+/// defines in the same language, as in a phrasebook with their catalogs added,
+/// and a message that hides a library's term of the same name, or a term that
+/// hides a message, is reported.
 ///
 /// ```
 /// use phrasebook::{Catalog, Lang, Source, check};

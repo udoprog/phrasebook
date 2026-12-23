@@ -53,6 +53,9 @@ js-sys = { version = "0.3.77", optional = true }
 wasm-bindgen = { version = "0.2.100", optional = true }
 intl-memoizer = { version = "0.5.3", optional = true }
 
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3.80"
+
 # Cargo allows one key per crate, so tests use `extern crate yew023 as yew;`
 # for yew's macros.
 [dev-dependencies]

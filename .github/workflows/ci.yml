@@ -61,7 +61,36 @@ jobs:
     - run: cargo build --target wasm32-unknown-unknown --no-default-features --features browser
     - run: cargo build --target wasm32-unknown-unknown --all-features
     - run: cargo build -p phrasebook-catalog --target wasm32-unknown-unknown
-    - run: cargo clippy --target wasm32-unknown-unknown --all-features
+    - run: cargo clippy --target wasm32-unknown-unknown --all-features --lib --test intl --test browser
+
+  # The code that calls the browser, run where it works: numbers in Node,
+  # storage and the page's language in Firefox.
+  wasm-test:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+    # The runner only accepts tests built with its own wasm-bindgen version.
+    - run: |
+        version=$(cargo tree --target wasm32-unknown-unknown --features browser --invert wasm-bindgen --depth 0 --prefix none --format '{p}' | cut -d ' ' -f 2)
+        cargo install wasm-bindgen-cli --locked --version "${version#v}"
+    - run: cargo test --target wasm32-unknown-unknown --features browser --test intl
+    - run: GECKODRIVER="$GECKOWEBDRIVER/geckodriver" cargo test --target wasm32-unknown-unknown --features browser --test browser
+
+  # Not `--locked`: the example's lock records phrasebook's version, which
+  # every release changes.
+  example-app:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+    - run: cargo build --manifest-path examples/app/Cargo.toml --target wasm32-unknown-unknown
 
   docs:
     runs-on: ubuntu-latest

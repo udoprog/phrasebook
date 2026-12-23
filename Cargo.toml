@@ -19,6 +19,13 @@ exclude = ["examples/app"]
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(phrasebook_docsrs)'] }
 
+[lints.clippy]
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+string_slice = "deny"
+unwrap_used = "deny"
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "phrasebook_docsrs"]

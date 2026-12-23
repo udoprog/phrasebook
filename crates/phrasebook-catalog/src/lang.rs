@@ -57,35 +57,21 @@ impl Lang {
     ///
     /// const BAD: Lang = Lang::new("sv_se");
     /// ```
+    #[allow(
+        clippy::panic,
+        reason = "in a constant, which this is for, a panic is a compile error"
+    )]
     pub const fn new(tag: &str) -> Lang {
-        let b = tag.as_bytes();
-        let mut language = [0u8; 3];
-        let mut i = 0;
+        let (language, region) = match tag.as_bytes() {
+            [language @ .., b'-', a @ b'A'..=b'Z', b @ b'A'..=b'Z'] => (language, [*a, *b]),
+            language => (language, [0; 2]),
+        };
 
-        while i < b.len() && b[i] != b'-' {
-            if i == 3 || !b[i].is_ascii_lowercase() {
-                panic!("a language tag is `ll`, `lll`, `ll-RR` or `lll-RR`");
-            }
-
-            language[i] = b[i];
-            i += 1;
-        }
-
-        if i < 2 {
-            panic!("a language tag is `ll`, `lll`, `ll-RR` or `lll-RR`");
-        }
-
-        let mut region = [0u8; 2];
-
-        if i < b.len() {
-            if b.len() - i != 3 || !b[i + 1].is_ascii_uppercase() || !b[i + 2].is_ascii_uppercase()
-            {
-                panic!("a language tag is `ll`, `lll`, `ll-RR` or `lll-RR`");
-            }
-
-            region[0] = b[i + 1];
-            region[1] = b[i + 2];
-        }
+        let language = match language {
+            [a @ b'a'..=b'z', b @ b'a'..=b'z'] => [*a, *b, 0],
+            [a @ b'a'..=b'z', b @ b'a'..=b'z', c @ b'a'..=b'z'] => [*a, *b, *c],
+            _ => panic!("a language tag is `ll`, `lll`, `ll-RR` or `lll-RR`"),
+        };
 
         Lang { language, region }
     }
@@ -124,12 +110,15 @@ impl Lang {
         for subtag in subtags {
             let subtag = subtag.as_bytes();
 
-            match subtag.len() {
+            if !subtag.iter().all(u8::is_ascii_alphabetic) {
+                break;
+            }
+
+            match subtag {
                 // A script subtag such as `Hant`: skip it and keep looking.
-                4 if subtag.iter().all(u8::is_ascii_alphabetic) => continue,
-                2 if subtag.iter().all(u8::is_ascii_alphabetic) => {
-                    region[0] = subtag[0].to_ascii_uppercase();
-                    region[1] = subtag[1].to_ascii_uppercase();
+                [_, _, _, _] => continue,
+                [a, b] => {
+                    region = [a.to_ascii_uppercase(), b.to_ascii_uppercase()];
                     break;
                 }
                 _ => break,
@@ -178,16 +167,17 @@ impl Lang {
 
     /// The language subtag, such as `"sv"`.
     pub fn language(&self) -> &str {
-        let len = self.language.iter().position(|&b| b == 0).unwrap_or(3);
-        ascii(&self.language[..len])
+        ascii(match &self.language {
+            [language @ .., 0] => language,
+            language => language,
+        })
     }
 
     /// The region subtag, such as `Some("SE")`.
     pub fn region(&self) -> Option<&str> {
-        if self.region[0] == 0 {
-            None
-        } else {
-            Some(ascii(&self.region))
+        match &self.region {
+            [0, _] => None,
+            region => Some(ascii(region)),
         }
     }
 
@@ -271,15 +261,16 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
-    fn new_rejects_lowercase_region() {
-        let _ = Lang::new("sv-se");
-    }
-
-    #[test]
-    #[should_panic]
-    fn new_rejects_long_language() {
-        let _ = Lang::new("abcd");
+    fn new_rejects_other_shapes() {
+        for tag in [
+            "", "s", "sv-se", "abcd", "SV", "s1", "sv-", "sv-S", "sv-SEE", "abcd-SE", "s-SE",
+            "sv_SE", "-SE", "sv-SE-SE", "sv\0", "sv-S1",
+        ] {
+            assert!(
+                std::panic::catch_unwind(|| Lang::new(tag)).is_err(),
+                "{tag}"
+            );
+        }
     }
 
     #[test]

@@ -161,7 +161,7 @@ impl Phrasebook {
 
     /// Whether `lang` is declared, or is the fallback.
     pub fn supports(&self, lang: Lang) -> bool {
-        self.inner.index(lang).is_some()
+        self.inner.cell(lang).is_some()
     }
 
     /// The best supported language for a list of preferred tags, most
@@ -369,13 +369,15 @@ impl Builder {
             langs.push(fallback);
         }
 
-        let bundles = langs.iter().map(|_| OnceCell::new()).collect();
+        let bundles = langs
+            .into_iter()
+            .map(|lang| (lang, OnceCell::new()))
+            .collect();
 
         Phrasebook {
             inner: Rc::new(Inner {
                 languages: self.languages.into(),
                 fallback,
-                langs: langs.into(),
                 bundles,
                 catalogs: self.catalogs.into(),
                 use_isolating: self.use_isolating,
@@ -391,10 +393,8 @@ impl Builder {
 pub(crate) struct Inner {
     languages: Box<[Language]>,
     fallback: Lang,
-    /// Every language with a bundle: the declared ones, and the fallback.
-    langs: Box<[Lang]>,
-    /// One lazily built bundle per entry in `langs`.
-    bundles: Box<[OnceCell<LangBundle>]>,
+    /// The lazily built bundle of every declared language, and the fallback.
+    bundles: Box<[(Lang, OnceCell<LangBundle>)]>,
     catalogs: Box<[&'static Catalog]>,
     use_isolating: bool,
     pub(crate) locale_numbers: bool,
@@ -408,20 +408,20 @@ pub(crate) struct Inner {
 }
 
 impl Inner {
-    fn index(&self, lang: Lang) -> Option<usize> {
-        self.langs.iter().position(|&l| l == lang)
+    fn cell(&self, lang: Lang) -> Option<&OnceCell<LangBundle>> {
+        let (_, cell) = self.bundles.iter().find(|(l, _)| *l == lang)?;
+        Some(cell)
     }
 
     fn bundle(&self, lang: Lang) -> Option<&LangBundle> {
-        let index = self.index(lang)?;
-        Some(self.bundles[index].get_or_init(|| self.build_bundle(lang)))
+        Some(self.cell(lang)?.get_or_init(|| self.build_bundle(lang)))
     }
 
     fn build_bundle(&self, lang: Lang) -> LangBundle {
         let mut bundle = new_bundle(lang, self.use_isolating, self.locale_numbers);
-        // Where each id was first defined, by catalog index; terms keep
-        // their leading `-`, as they are a namespace of their own.
-        let mut seen = HashMap::<String, usize>::new();
+        // Where each id was first defined, by catalog index and name; terms
+        // keep their leading `-`, as they are a namespace of their own.
+        let mut seen = HashMap::<String, (usize, &str)>::new();
 
         for (index, catalog) in self.catalogs.iter().enumerate() {
             let Some(source) = catalog.source(lang) else {
@@ -450,9 +450,9 @@ impl Inner {
 
                 match seen.entry(key.to_owned()) {
                     Entry::Vacant(e) => {
-                        e.insert(index);
+                        e.insert((index, catalog.name()));
                     }
-                    Entry::Occupied(e) if *e.get() == index => {
+                    Entry::Occupied(e) if e.get().0 == index => {
                         tracing::warn!(
                             catalog = catalog.name(),
                             %lang,
@@ -461,7 +461,7 @@ impl Inner {
                         );
                     }
                     Entry::Occupied(e) => {
-                        let first = self.catalogs[*e.get()].name();
+                        let (_, first) = *e.get();
 
                         // An earlier catalog defining an id inside a later
                         // catalog's prefix is an app overriding or
@@ -704,12 +704,7 @@ pub(crate) fn parse(
 }
 
 fn line_of(text: &str, offset: usize) -> usize {
-    let offset = offset.min(text.len());
-    text.as_bytes()[..offset]
-        .iter()
-        .filter(|&&b| b == b'\n')
-        .count()
-        + 1
+    text.bytes().take(offset).filter(|&b| b == b'\n').count() + 1
 }
 
 /// The key of an entry (a term keeps its leading `-`) and its name.

@@ -251,12 +251,15 @@
 //! [`yew023`]: crate::yew023
 //! [trug]: https://github.com/udoprog/trug
 
-#![cfg_attr(not(feature = "std"), no_std)]
+#![no_std]
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
+
+#[cfg(feature = "std")]
+extern crate std;
 
 // yew's macros name it `::yew`.
 #[cfg(any(feature = "sockel024", feature = "sockel026"))]

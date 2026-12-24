@@ -60,11 +60,16 @@
 //!
 //! [`Phrasebook::has_catalog`]: crate::Phrasebook::has_catalog
 
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::fmt;
+use core::iter;
+use core::ptr;
 use std::collections::HashSet;
 use std::collections::hash_map::{Entry, HashMap};
-use std::fmt;
-use std::iter;
-use std::ptr;
 
 use fluent_bundle::resolver::ResolverError;
 use fluent_bundle::resolver::errors::ReferenceKind;
@@ -874,7 +879,7 @@ impl Problems {
 
 impl<'a> IntoIterator for &'a Problems {
     type Item = &'a Problem;
-    type IntoIter = std::slice::Iter<'a, Problem>;
+    type IntoIter = core::slice::Iter<'a, Problem>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.problems.iter()

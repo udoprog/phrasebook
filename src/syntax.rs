@@ -2,7 +2,11 @@
 //! when it builds a bundle. Its own functions for this are private: they name
 //! fluent's types, which would tie its API to fluent's version.
 
-use std::fmt;
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use core::fmt;
 
 use fluent_bundle::{FluentBundle, FluentResource};
 use fluent_syntax::ast;

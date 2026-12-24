@@ -1,3 +1,9 @@
+use alloc::borrow::ToOwned;
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
 use crate::{Catalog, Lang, Phrasebook, Source, check, lang};
 
 const SV_SE: Lang = lang!("sv-SE");

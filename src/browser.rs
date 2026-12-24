@@ -23,6 +23,9 @@
 //! Outside wasm (an app's host-side tests, say) these functions find
 //! nothing, store nothing and mark nothing.
 
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
 use crate::{Lang, Phrasebook, Phrases};
 
 /// The localStorage key the language is remembered under by default. The
@@ -115,6 +118,9 @@ fn load(key: &str) -> Option<String> {
 
 #[cfg(target_arch = "wasm32")]
 mod imp {
+    use alloc::string::String;
+    use alloc::vec::Vec;
+
     fn storage() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok().flatten()
     }
@@ -165,6 +171,9 @@ mod imp {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
+    use alloc::string::String;
+    use alloc::vec::Vec;
+
     pub(super) fn load(_key: &str) -> Option<String> {
         None
     }

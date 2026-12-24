@@ -1,8 +1,10 @@
 // One body for every supported sockel version, compiled once per version: the
 // including module names its sockel-core `sockel_core`.
 
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use yew023::prelude::*;
 

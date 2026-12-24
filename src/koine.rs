@@ -24,6 +24,8 @@
 //!
 //! [koine]: https://docs.rs/koine/1
 
+use alloc::string::ToString;
+
 use ::koine::{Language, Locale};
 
 use crate::Lang;
@@ -74,6 +76,8 @@ pub fn name(lang: Lang) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::ToString;
+
     use super::*;
     use crate::lang as tag;
 

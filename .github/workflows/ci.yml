@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-    - uses: dtolnay/rust-toolchain@1.88
+    - uses: dtolnay/rust-toolchain@1.95
     - run: cargo check -p phrasebook-core --all-features
     - uses: dtolnay/rust-toolchain@1.95
     - run: cargo check -p phrasebook --all-features

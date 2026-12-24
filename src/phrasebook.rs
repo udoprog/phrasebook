@@ -343,13 +343,19 @@ impl Builder {
 
     /// Build the phrasebook. Nothing is parsed yet.
     ///
-    /// With the `koine03` feature, a declared language koine does not know
-    /// (see [`koine03::is_known`](crate::koine03::is_known)) is logged as a
-    /// warning.
+    /// With the `koine03` or `koine05` feature, a declared language koine does
+    /// not know (see `is_known` in the feature's module) is logged as a
+    /// warning, once also when both are on.
     pub fn build(self) -> Phrasebook {
-        #[cfg(feature = "koine03")]
+        #[cfg(any(feature = "koine03", feature = "koine05"))]
         for language in &self.languages {
-            if !crate::koine03::is_known(language.lang) {
+            let known = true;
+            #[cfg(feature = "koine03")]
+            let known = known && crate::koine03::is_known(language.lang);
+            #[cfg(feature = "koine05")]
+            let known = known && crate::koine05::is_known(language.lang);
+
+            if !known {
                 tracing::warn!(lang = %language.lang, "phrasebook: koine does not know the declared language");
             }
         }

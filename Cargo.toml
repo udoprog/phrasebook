@@ -32,11 +32,12 @@ rustdoc-args = ["--cfg", "phrasebook_docsrs"]
 
 [features]
 default = ["std"]
-std = ["alloc", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid", "dep:tracing", "tracing/std", "koine03?/std"]
-alloc = ["koine03?/alloc"]
+std = ["alloc", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid", "dep:tracing", "tracing/std"]
+alloc = []
 browser = ["std", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:intl-memoizer"]
 yew023 = ["std", "dep:yew023", "phrasebook-catalog/yew023"]
-koine03 = ["std", "dep:koine03", "phrasebook-catalog/koine03"]
+koine03 = ["std", "dep:koine03", "koine03/std", "phrasebook-catalog/koine03"]
+koine05 = ["std", "dep:koine05", "koine05/std", "phrasebook-catalog/koine05"]
 sockel024 = ["yew023", "dep:sockel024"]
 sockel026 = ["yew023", "dep:sockel026"]
 
@@ -51,6 +52,7 @@ unic-langid = { version = "0.9.6", optional = true }
 tracing = { version = "0.1.44", default-features = false, optional = true }
 yew023 = { package = "yew", version = "0.23.0", optional = true }
 koine03 = { package = "koine", version = "0.3.0", default-features = false, features = ["locale"], optional = true }
+koine05 = { package = "koine", version = "0.5.0", default-features = false, features = ["locale"], optional = true }
 sockel024 = { version = "0.24", package = "sockel-core", optional = true }
 sockel026 = { version = "0.26", package = "sockel-core", optional = true }
 

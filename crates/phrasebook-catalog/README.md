@@ -38,6 +38,7 @@ release.
 |---|---|
 | *(none)* | [`Lang`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 | `koine03` | [`koine03`]: `TryFrom` between [`Lang`] and koine 0.3's `Locale` and `Language`, the conversion functions they are built on, and their `Error` |
+| `koine05` | [`koine05`]: the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`] |
 | `yew023` | yew 0.23's `ImplicitClone` for [`Lang`], and `IntoPropValue` from [`Lang`] into `AttrValue` and `Option<AttrValue>`, for an element's `lang` attribute |
 
 <br>
@@ -61,6 +62,7 @@ assert_eq!(L10N.source(SV_SE).map(|s| s.ftl()), Some("watchword-sign-in = Logga 
 
 [`Catalog`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.Catalog.html
 [`koine03`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/koine03/index.html
+[`koine05`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/koine05/index.html
 [`Lang`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.Lang.html
 [`ParseLangError`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.ParseLangError.html
 [`Source`]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/struct.Source.html

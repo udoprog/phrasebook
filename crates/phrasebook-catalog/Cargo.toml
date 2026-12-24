@@ -31,8 +31,10 @@ rustdoc-args = ["--cfg", "phrasebook_docsrs"]
 # yet 1.0, so a later version is a feature beside it, not a breaking release.
 [features]
 koine03 = ["dep:koine03"]
+koine05 = ["dep:koine05"]
 yew023 = ["dep:yew023"]
 
 [dependencies]
 koine03 = { package = "koine", version = "0.3.0", default-features = false, features = ["locale"], optional = true }
+koine05 = { package = "koine", version = "0.5.0", default-features = false, features = ["locale"], optional = true }
 yew023 = { package = "yew", version = "0.23.0", optional = true }

@@ -43,6 +43,7 @@ need a feature are marked with it.
 | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 | `koine03` | [`koine03`] | conversions between [`Lang`] and koine 0.3's `Language`, `Country` and `Locale`, koine's English names of languages (`koine03::name`), and a warning for declared languages koine does not know; turns on phrasebook-catalog's `koine03` for the conversions |
+| `koine05` | [`koine05`] | the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`]; turns on phrasebook-catalog's `koine05` |
 
 Fluent and unic-langid are used underneath but appear nowhere in the
 API, so upgrading them is never a breaking change. A dependency that is
@@ -51,8 +52,8 @@ feature and module, so a later version can be added beside it.
 
 `yew023` does not enable `browser`; an app in the browser enables both.
 
-`yew023` and `koine03` forward to phrasebook-catalog's features of the
-same names, because only the crate that defines [`Lang`] may implement
+`yew023`, `koine03` and `koine05` forward to phrasebook-catalog's features
+of the same names, because only the crate that defines [`Lang`] may implement
 yew's and koine's traits for it.
 
 <br>
@@ -196,6 +197,7 @@ cd examples/app && trug serve
 [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
 [`koine03`]: https://docs.rs/phrasebook/latest/phrasebook/koine03/index.html
+[`koine05`]: https://docs.rs/phrasebook/latest/phrasebook/koine05/index.html
 [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
 [`or_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_catalog.html
 [`or_default`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_default.html

@@ -1278,9 +1278,10 @@ fn has_catalog() {
     assert!(!book.has_catalog(&LIB));
 }
 
-#[cfg(feature = "koine03")]
+// Once per language, also with both features on.
+#[cfg(any(feature = "koine03", feature = "koine05"))]
 #[test]
-fn koine03_warns_about_unknown_languages() {
+fn koine_warns_about_unknown_languages() {
     let warnings = Counter::default();
 
     with_warnings(&warnings, || {
@@ -1308,6 +1309,17 @@ fn koine03_warns_about_unknown_languages() {
 #[cfg(feature = "koine03")]
 #[test]
 fn koine03_names() {
+    koine_names(crate::koine03::name);
+}
+
+#[cfg(feature = "koine05")]
+#[test]
+fn koine05_names() {
+    koine_names(crate::koine05::name);
+}
+
+#[cfg(any(feature = "koine03", feature = "koine05"))]
+fn koine_names(name: fn(Lang) -> Option<&'static str>) {
     let warnings = Counter::default();
 
     // An app naming its languages by koine, unknown ones by a placeholder.
@@ -1315,7 +1327,7 @@ fn koine03_names() {
         let mut builder = Phrasebook::builder();
 
         for lang in [SV_SE, Lang::new("fil"), Lang::new("xx-YY")] {
-            builder = builder.language(lang, crate::koine03::name(lang).unwrap_or("?"));
+            builder = builder.language(lang, name(lang).unwrap_or("?"));
         }
 
         builder.build()

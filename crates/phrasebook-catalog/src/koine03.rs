@@ -123,11 +123,15 @@ impl TryFrom<Lang> for Locale {
 
     fn try_from(lang: Lang) -> Result<Self, Self::Error> {
         let Some(language) = language(lang) else {
-            return Err(Error(Kind::Language));
+            return Err(Error {
+                kind: Kind::Language,
+            });
         };
 
         let country = match lang.region() {
-            Some(_) => country(lang).ok_or(Error(Kind::Country))?,
+            Some(_) => country(lang).ok_or(Error {
+                kind: Kind::Country,
+            })?,
             None => Country::DEFAULT,
         };
 
@@ -140,7 +144,9 @@ impl TryFrom<Locale> for Lang {
     type Error = Error;
 
     fn try_from(locale: Locale) -> Result<Self, Self::Error> {
-        lang(locale).ok_or(Error(Kind::Default))
+        lang(locale).ok_or(Error {
+            kind: Kind::Default,
+        })
     }
 }
 
@@ -164,7 +170,9 @@ impl TryFrom<Language> for Lang {
 
 /// The error when a [`Lang`] and a koine identifier do not convert.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Error(Kind);
+pub struct Error {
+    kind: Kind,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -175,7 +183,7 @@ enum Kind {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
+        match self.kind {
             Kind::Language => f.write_str("koine does not know the language"),
             Kind::Country => f.write_str("koine does not know the region"),
             Kind::Default => f.write_str("koine's default sentinel names no language"),
@@ -209,11 +217,15 @@ mod tests {
         );
         assert_eq!(
             Locale::try_from(Lang::new("xx-SE")),
-            Err(Error(Kind::Language))
+            Err(Error {
+                kind: Kind::Language
+            })
         );
         assert_eq!(
             Locale::try_from(Lang::new("sv-ZZ")),
-            Err(Error(Kind::Country))
+            Err(Error {
+                kind: Kind::Country
+            })
         );
         assert_eq!(locale(SV_SE), Locale::try_from(SV_SE).ok());
         assert_eq!(locale(Lang::new("sv-ZZ")), None);
@@ -232,11 +244,18 @@ mod tests {
             Lang::try_from(Locale::new(Language::new(b"fil"), Country::new(b"PH"))),
             Ok(Lang::new("fil-PH"))
         );
-        assert_eq!(Lang::try_from(Locale::DEFAULT), Err(Error(Kind::Default)));
+        assert_eq!(
+            Lang::try_from(Locale::DEFAULT),
+            Err(Error {
+                kind: Kind::Default
+            })
+        );
         // A country without a language is still no language.
         assert_eq!(
             Lang::try_from(Locale::new(Language::DEFAULT, Country::US)),
-            Err(Error(Kind::Default))
+            Err(Error {
+                kind: Kind::Default
+            })
         );
         assert_eq!(lang(Locale::EN_US), Some(Lang::EN_US));
     }
@@ -245,7 +264,12 @@ mod tests {
     fn language_to_lang() {
         assert_eq!(Lang::try_from(Language::new(b"swe")), Ok(Lang::new("sv")));
         assert_eq!(Lang::try_from(Language::UND), Ok(Lang::new("und")));
-        assert_eq!(Lang::try_from(Language::DEFAULT), Err(Error(Kind::Default)));
+        assert_eq!(
+            Lang::try_from(Language::DEFAULT),
+            Err(Error {
+                kind: Kind::Default
+            })
+        );
     }
 
     #[test]
@@ -280,15 +304,24 @@ mod tests {
     #[test]
     fn error_messages() {
         assert_eq!(
-            Error(Kind::Language).to_string(),
+            Error {
+                kind: Kind::Language
+            }
+            .to_string(),
             "koine does not know the language"
         );
         assert_eq!(
-            Error(Kind::Country).to_string(),
+            Error {
+                kind: Kind::Country
+            }
+            .to_string(),
             "koine does not know the region"
         );
         assert_eq!(
-            Error(Kind::Default).to_string(),
+            Error {
+                kind: Kind::Default
+            }
+            .to_string(),
             "koine's default sentinel names no language"
         );
     }

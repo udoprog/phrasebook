@@ -35,6 +35,7 @@
 //! |---|---|
 //! | *(none)* | [`Lang`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 //! | `koine03` | [`koine03`]: `TryFrom` between [`Lang`] and koine 0.3's `Locale` and `Language`, the conversion functions they are built on, and their `Error` |
+//! | `koine05` | [`koine05`]: the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`] |
 //! | `yew023` | yew 0.23's `ImplicitClone` for [`Lang`], and `IntoPropValue` from [`Lang`] into `AttrValue` and `Option<AttrValue>`, for an element's `lang` attribute |
 //!
 //! <br>
@@ -58,6 +59,7 @@
 //!
 //! [`Catalog`]: crate::Catalog
 //! [`koine03`]: crate::koine03
+//! [`koine05`]: crate::koine05
 //! [`Lang`]: crate::Lang
 //! [`ParseLangError`]: crate::ParseLangError
 //! [`Source`]: crate::Source
@@ -79,6 +81,10 @@ mod lang;
 #[cfg(feature = "koine03")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine03")))]
 pub mod koine03;
+
+#[cfg(feature = "koine05")]
+#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine05")))]
+pub mod koine05;
 
 #[cfg(feature = "yew023")]
 mod yew023;

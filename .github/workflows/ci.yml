@@ -46,10 +46,13 @@ jobs:
     - run: cargo clippy --all-targets --no-default-features --features sockel024
     - run: cargo clippy --all-targets --no-default-features --features sockel026
     - run: cargo clippy --workspace --all-targets --all-features
-    - run: cargo clippy -p phrasebook-catalog --all-targets
-    - run: cargo clippy -p phrasebook-catalog --all-targets --features koine03
-    - run: cargo clippy -p phrasebook-catalog --all-targets --features koine05
-    - run: cargo clippy -p phrasebook-catalog --all-targets --features yew023
+    - run: cargo clippy -p phrasebook-core --all-targets
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features alloc
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features browser
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features yew023
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features koine03
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features koine05
 
   wasm:
     runs-on: ubuntu-latest
@@ -62,8 +65,10 @@ jobs:
     - run: cargo build --target wasm32-unknown-unknown --no-default-features
     - run: cargo build --target wasm32-unknown-unknown --no-default-features --features browser
     - run: cargo build --target wasm32-unknown-unknown --all-features
-    - run: cargo build -p phrasebook-catalog --target wasm32-unknown-unknown
-    - run: cargo clippy --target wasm32-unknown-unknown --all-features --lib --test intl --test browser
+    - run: cargo build -p phrasebook-core --target wasm32-unknown-unknown --no-default-features
+    - run: cargo build -p phrasebook-core --target wasm32-unknown-unknown --no-default-features --features browser
+    - run: cargo clippy --target wasm32-unknown-unknown --all-features --lib --test browser
+    - run: cargo clippy -p phrasebook-core --target wasm32-unknown-unknown --all-features --lib --test intl
 
   # The code that calls the browser, run where it works: numbers in Node,
   # storage and the page's language in Firefox.
@@ -80,7 +85,7 @@ jobs:
     - run: |
         version=$(cargo tree --target wasm32-unknown-unknown --features browser --invert wasm-bindgen --depth 0 --prefix none --format '{p}' | cut -d ' ' -f 2)
         cargo install wasm-bindgen-cli --locked --version "${version#v}"
-    - run: cargo test --target wasm32-unknown-unknown --features browser --test intl
+    - run: cargo test -p phrasebook-core --target wasm32-unknown-unknown --features browser --test intl
     - run: GECKODRIVER="$GECKOWEBDRIVER/geckodriver" cargo test --target wasm32-unknown-unknown --features browser --test browser
 
   # Not `--locked`: the example's lock records phrasebook's version, which

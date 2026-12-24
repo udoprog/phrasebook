@@ -17,7 +17,7 @@ use fluent_bundle::{FluentArgs, FluentValue};
 /// # Examples
 ///
 /// ```
-/// use phrasebook::{Args, args};
+/// use phrasebook_core::{Args, args};
 ///
 /// let name = String::from("Ada");
 ///
@@ -84,7 +84,7 @@ where
 /// Arguments from same-typed `(name, value)` pairs.
 ///
 /// ```
-/// use phrasebook::args;
+/// use phrasebook_core::args;
 ///
 /// let args = args([("count", 2), ("limit", 10)]);
 /// # let _ = args;
@@ -105,7 +105,7 @@ where
 /// variable names with dashes.
 ///
 /// ```
-/// use phrasebook::args;
+/// use phrasebook_core::args;
 ///
 /// let name = String::from("Ada");
 /// let points = 1.5;

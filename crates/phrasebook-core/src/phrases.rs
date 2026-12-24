@@ -32,7 +32,7 @@ use crate::{Args, Catalog, Lang, Language, Phrasebook};
 /// # Examples
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Phrasebook, Source, args};
+/// use phrasebook_core::{Catalog, Lang, Phrasebook, Source, args};
 ///
 /// static APP: Catalog = Catalog::new("app", &[
 ///     Source::new(Lang::EN_US, r#"
@@ -111,7 +111,7 @@ impl Phrases {
     /// where nothing provides a handle.
     ///
     /// ```
-    /// use phrasebook::Phrases;
+    /// use phrasebook_core::Phrases;
     ///
     /// let phrases = Phrases::empty();
     /// assert_eq!(&*phrases.text("hello"), "hello");
@@ -129,7 +129,7 @@ impl Phrases {
     /// [`Phrases::with_lang`]; their [`Language::name`]s are empty.
     ///
     /// ```
-    /// use phrasebook::{Catalog, Lang, Phrases, Source};
+    /// use phrasebook_core::{Catalog, Lang, Phrases, Source};
     ///
     /// static LIB: Catalog = Catalog::new("lib", &[
     ///     Source::new(Lang::EN_US, "lib-hello = Hello"),
@@ -156,7 +156,7 @@ impl Phrases {
     /// logged as missing.
     ///
     /// ```
-    /// use phrasebook::{Catalog, Lang, Phrasebook, Source};
+    /// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
     ///
     /// static APP: Catalog = Catalog::new("app", &[
     ///     Source::new(Lang::EN_US, "hello = Hello"),
@@ -284,7 +284,7 @@ impl Phrases {
     /// other options, pass the number to a message using `NUMBER()`.
     ///
     /// ```
-    /// use phrasebook::Phrases;
+    /// use phrasebook_core::Phrases;
     ///
     /// // Outside the browser.
     /// assert_eq!(Phrases::empty().number(12345.5), "12345.5");
@@ -313,7 +313,7 @@ impl Phrases {
     /// left out.
     ///
     /// ```
-    /// use phrasebook::{Args, Catalog, Lang, Phrasebook, Source, args};
+    /// use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Source, args};
     ///
     /// const SV_SE: Lang = Lang::new("sv-SE");
     ///
@@ -376,7 +376,7 @@ impl Phrases {
         }
     }
 
-    pub(crate) fn missing(&self, id: &str) {
+    fn missing(&self, id: &str) {
         if self.book.inner.first_miss(self.lang, id) {
             tracing::warn!(lang = %self.lang, id, "phrasebook: message missing");
         }
@@ -404,23 +404,6 @@ pub struct Around {
     pub before: String,
     /// The text after the argument; `None` if the message does not use it.
     pub after: Option<String>,
-}
-
-#[cfg(feature = "browser")]
-#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "browser")))]
-impl Phrases {
-    /// Remember the handle's language in localStorage under
-    /// [`browser::DEFAULT_KEY`](crate::browser::DEFAULT_KEY), for
-    /// [`browser::initial`](crate::browser::initial) to pick up on the next
-    /// visit. Outside wasm it does nothing.
-    pub fn store(&self) {
-        self.store_as(crate::browser::DEFAULT_KEY);
-    }
-
-    /// [`Phrases::store`] under another key.
-    pub fn store_as(&self, key: &str) {
-        crate::browser::store(self.lang, key);
-    }
 }
 
 /// Equal when they share a phrasebook (by pointer), a language and a

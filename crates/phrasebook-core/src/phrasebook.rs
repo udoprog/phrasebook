@@ -15,11 +15,11 @@ use crate::{Args, Catalog, Lang, Phrases, Source};
 
 /// Whether `id` (a message id, or a term id without its leading `-`) is
 /// inside `catalog`'s prefix.
-pub(crate) fn owns(catalog: &Catalog, id: &str) -> bool {
+fn owns(catalog: &Catalog, id: &str) -> bool {
     catalog.prefix().is_none_or(|prefix| id.starts_with(prefix))
 }
 
-type Bundle<R = FluentResource> = fluent_bundle::FluentBundle<R>;
+type Bundle = fluent_bundle::FluentBundle<FluentResource>;
 
 /// One language's resolved plain texts by id.
 type Texts = HashMap<Box<str>, Option<Rc<str>>>;
@@ -33,7 +33,7 @@ type Selectors = Rc<[Box<str>]>;
 /// owned, for a language declared at runtime.
 ///
 /// ```
-/// use phrasebook::{Lang, Language};
+/// use phrasebook_core::{Lang, Language};
 ///
 /// let language = Language::new(Lang::new("sv-SE"), "Svenska");
 /// assert_eq!(language.lang(), Lang::new("sv-SE"));
@@ -76,7 +76,7 @@ impl Language {
 /// # Examples
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Phrasebook, Source};
+/// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
 ///
 /// const SV_SE: Lang = Lang::new("sv-SE");
 ///
@@ -139,7 +139,7 @@ impl Phrasebook {
     /// compared by identity, so declare them as `static`s.
     ///
     /// ```
-    /// use phrasebook::{Catalog, Lang, Phrasebook, Source};
+    /// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
     ///
     /// static APP: Catalog = Catalog::new("app", &[Source::new(Lang::EN_US, "title = App\n")]);
     /// static LIB: Catalog = Catalog::new("lib", &[Source::new(Lang::EN_US, "lib-ok = OK\n")]);
@@ -172,7 +172,7 @@ impl Phrasebook {
     /// language subtag. Without any match, the fallback.
     ///
     /// ```
-    /// use phrasebook::{Lang, Phrasebook};
+    /// use phrasebook_core::{Lang, Phrasebook};
     ///
     /// let book = Phrasebook::builder()
     ///     .language(Lang::EN_US, "English")
@@ -277,7 +277,7 @@ impl Builder {
     /// from a table of its own.
     ///
     /// ```
-    /// use phrasebook::{Lang, Phrasebook};
+    /// use phrasebook_core::{Lang, Phrasebook};
     ///
     /// const LANGUAGES: &[(Lang, &str)] = &[
     ///     (Lang::new("sv-SE"), "Svenska"),
@@ -677,10 +677,10 @@ impl LangBundle {
 }
 
 /// The only function in a bundle.
-pub(crate) const NUMBER: &str = "NUMBER";
+const NUMBER: &str = "NUMBER";
 
 /// A new empty bundle for `lang` with the built-in functions.
-pub(crate) fn new_bundle<R>(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle<R> {
+fn new_bundle(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle {
     let langid = lang
         .to_string()
         .parse::<LanguageIdentifier>()
@@ -704,10 +704,7 @@ pub(crate) fn new_bundle<R>(lang: Lang, use_isolating: bool, locale_numbers: boo
 
 /// Parse `source`, keeping whatever parsed and reporting each syntax error
 /// with its 1-based line.
-pub(crate) fn parse(
-    source: &Source,
-    mut report: impl FnMut(usize, &dyn fmt::Display),
-) -> FluentResource {
+fn parse(source: &Source, mut report: impl FnMut(usize, &dyn fmt::Display)) -> FluentResource {
     match FluentResource::try_new(source.ftl().to_owned()) {
         Ok(resource) => resource,
         Err((resource, errors)) => {
@@ -726,7 +723,7 @@ fn line_of(text: &str, offset: usize) -> usize {
 }
 
 /// The key of an entry (a term keeps its leading `-`) and its name.
-pub(crate) fn entry_id<'s>(entry: &ast::Entry<&'s str>) -> Option<(String, &'s str)> {
+fn entry_id<'s>(entry: &ast::Entry<&'s str>) -> Option<(String, &'s str)> {
     match entry {
         ast::Entry::Message(m) => Some((m.id.name.to_owned(), m.id.name)),
         ast::Entry::Term(t) => Some((format!("-{}", t.id.name), t.id.name)),

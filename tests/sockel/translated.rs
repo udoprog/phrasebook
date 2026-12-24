@@ -1,6 +1,6 @@
-use super::glue::{self, Provide, missing};
+use super::glue::{self, Provide, missing, translator};
 use super::ui;
-use super::ui::l10n::{Args, Translate};
+use super::ui::l10n::Args;
 use super::ui::{Pager, SaveBar};
 use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, check};
 use yew::prelude::*;
@@ -134,23 +134,31 @@ fn a_phrasebook_without_sockel_s_catalog_leaves_it_english() {
 
 #[test]
 fn arguments_keep_their_kind() {
-    let phrases = book().phrases(Lang::EN_US);
+    let translator = translator(book().phrases(Lang::EN_US));
 
     let one = Args::new().with("n", 1);
-    assert_eq!(phrases.message("count", &one).as_deref(), Some("One item"));
+    assert_eq!(
+        translator.message("count", &one).as_deref(),
+        Some("One item")
+    );
     let many = Args::new().with("n", u64::MAX);
-    assert!(phrases.message("count", &many).unwrap().ends_with(" items"));
+    assert!(
+        translator
+            .message("count", &many)
+            .unwrap()
+            .ends_with(" items")
+    );
 
     let ratio = Args::new().with("x", 0.5).with("who", "all");
     assert_eq!(
-        phrases.message("ratio", &ratio).as_deref(),
+        translator.message("ratio", &ratio).as_deref(),
         Some("0.5 of all")
     );
 
-    assert_eq!(phrases.message("nothing", &Args::new()), None);
-    assert_eq!(Translate::text(&phrases, "nothing"), None);
+    assert_eq!(translator.message("nothing", &Args::new()), None);
+    assert_eq!(translator.text("nothing"), None);
     assert_eq!(
-        Translate::text(&phrases, "sockel-save-bar-save").as_deref(),
+        translator.text("sockel-save-bar-save").as_deref(),
         Some("Save")
     );
 }

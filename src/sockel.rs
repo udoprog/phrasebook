@@ -13,7 +13,29 @@ use crate::{Args, Catalog, Lang, Phrases, Source, check};
 /// The prefix of every id in sockel's catalogs.
 pub const PREFIX: &str = "sockel-";
 
-impl Translate for Phrases {
+/// A [`Phrases`] as sockel's [`Translate`]: phrasebook defines neither, so it
+/// cannot implement the one for the other.
+#[derive(PartialEq)]
+struct Handle(Phrases);
+
+/// `phrases` as the [`Translator`] sockel's components read from context, for
+/// an app that provides it itself rather than with [`Provide`].
+///
+/// A message the handle lacks in every bundle is logged as missing once, and
+/// is `None`, which leaves sockel to say its English.
+pub fn translator(phrases: Phrases) -> Translator {
+    Translator::new(Handle(phrases))
+}
+
+impl Handle {
+    /// Logs the miss of `id`, once per language, as a lookup that falls back
+    /// to the id does.
+    fn missing(&self, id: &str) {
+        let _ = self.0.text(id);
+    }
+}
+
+impl Translate for Handle {
     fn message(&self, id: &str, args: &l10n::Args<'_>) -> Option<String> {
         let mut out = Args::new();
 
@@ -26,7 +48,7 @@ impl Translate for Phrases {
             };
         }
 
-        let message = self.try_msg(id, &out);
+        let message = self.0.try_msg(id, &out);
 
         if message.is_none() {
             self.missing(id);
@@ -36,7 +58,7 @@ impl Translate for Phrases {
     }
 
     fn text(&self, id: &str) -> Option<Rc<str>> {
-        let text = self.try_text(id);
+        let text = self.0.try_text(id);
 
         if text.is_none() {
             self.missing(id);
@@ -94,7 +116,7 @@ pub fn Provide(props: &ProvideProps) -> Html {
     };
 
     html! {
-        <ContextProvider<Translator> context={Translator::new(phrases)}>
+        <ContextProvider<Translator> context={translator(phrases)}>
             { props.children.clone() }
         </ContextProvider<Translator>>
     }

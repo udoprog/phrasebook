@@ -32,7 +32,7 @@ fn stored_language_is_the_initial_one() {
     let book = book();
 
     for (lang, tag) in [(SV_SE, "sv-SE"), (Lang::EN_US, "en-US")] {
-        book.phrases(lang).store();
+        browser::store(lang);
         let stored = storage().get_item(browser::DEFAULT_KEY).unwrap();
         assert_eq!(stored.as_deref(), Some(tag));
 
@@ -46,8 +46,8 @@ fn stored_language_is_the_initial_one() {
 #[wasm_bindgen_test]
 fn keys_are_separate() {
     let book = book();
-    book.phrases(SV_SE).store_as("keys-a");
-    book.phrases(Lang::EN_US).store_as("keys-b");
+    browser::store_as(SV_SE, "keys-a");
+    browser::store_as(Lang::EN_US, "keys-b");
 
     assert_eq!(browser::initial_with_key(&book, "keys-a").lang(), SV_SE);
     assert_eq!(

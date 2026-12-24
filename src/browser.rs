@@ -16,9 +16,8 @@
 //!
 //! which also marks the page as being in that language. When the user picks
 //! a language, the root provides `phrases.with_lang(lang)`, calls
-//! [`set_document_lang`] with it, and calls
-//! [`store`](crate::Phrases::store) on the new handle, so the choice survives
-//! a reload. A change the user did not choose, such as a projector page
+//! [`set_document_lang`] with it, and remembers it with [`store`], so the
+//! choice survives a reload. A change the user did not choose, such as a projector page
 //! cycling through languages, skips `store`.
 //!
 //! Outside wasm (an app's host-side tests, say) these functions find
@@ -48,14 +47,13 @@ pub fn preferred() -> Vec<String> {
 /// phrasebook's languages ([`Phrasebook::negotiate`]), else the fallback.
 /// Marks the page as being in that language, as [`set_document_lang`].
 ///
-/// Pairs with [`Phrases::store`](crate::Phrases::store).
+/// Pairs with [`store`].
 pub fn initial(book: &Phrasebook) -> Phrases {
     initial_with_key(book, DEFAULT_KEY)
 }
 
 /// [`initial`] with the language remembered under `key`, for an app
-/// sharing its origin with another. Pairs with
-/// [`Phrases::store_as`](crate::Phrases::store_as).
+/// sharing its origin with another. Pairs with [`store_as`].
 pub fn initial_with_key(book: &Phrasebook, key: &str) -> Phrases {
     let phrases = book.phrases(initial_lang(book, key));
     set_document_lang(phrases.lang());
@@ -66,6 +64,31 @@ pub fn initial_with_key(book: &Phrasebook, key: &str) -> Phrases {
 /// wants only the language.
 pub fn initial_lang(book: &Phrasebook, key: &str) -> Lang {
     choose(book, load(key).as_deref(), &preferred())
+}
+
+/// Remember `lang` in localStorage under [`DEFAULT_KEY`], for [`initial`] to
+/// pick up on the next visit. Outside wasm it does nothing.
+///
+/// ```
+/// use phrasebook::{Lang, Phrasebook, browser};
+///
+/// let book = Phrasebook::builder()
+///     .language(Lang::EN_US, "English")
+///     .language(Lang::new("sv-SE"), "Svenska")
+///     .build();
+///
+/// // On a language the user picked:
+/// let phrases = book.phrases(Lang::new("sv-SE"));
+/// browser::set_document_lang(phrases.lang());
+/// browser::store(phrases.lang());
+/// ```
+pub fn store(lang: Lang) {
+    store_as(lang, DEFAULT_KEY);
+}
+
+/// [`store`] under another key.
+pub fn store_as(lang: Lang, key: &str) {
+    imp::store(&lang.to_string(), key);
 }
 
 /// Mark the page as being in `lang`: the `lang` attribute of its `<html>`
@@ -88,10 +111,6 @@ fn choose(book: &Phrasebook, remembered: Option<&str>, preferred: &[String]) -> 
 
 fn load(key: &str) -> Option<String> {
     imp::load(key)
-}
-
-pub(crate) fn store(lang: Lang, key: &str) {
-    imp::store(&lang.to_string(), key);
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -213,12 +232,12 @@ mod tests {
     #[test]
     fn host_finds_and_stores_nothing() {
         let book = book();
-        store(Lang::new("sv-SE"), DEFAULT_KEY);
+        store(Lang::new("sv-SE"));
+        store_as(Lang::new("sv-SE"), "other");
         assert_eq!(remembered(&book, DEFAULT_KEY), None);
         assert!(preferred().is_empty());
         assert_eq!(initial_lang(&book, DEFAULT_KEY), Lang::EN_US);
         assert_eq!(initial(&book).lang(), Lang::EN_US);
         assert_eq!(initial_with_key(&book, "other").lang(), Lang::EN_US);
-        book.phrases(Lang::new("sv-SE")).store();
     }
 }

@@ -4,11 +4,10 @@
 //! say their own English without one. This module makes a phrasebook that
 //! translator:
 //!
-//! * [`Translate`] for [`Phrases`], so a handle is a translator as it is;
 //! * [`catalog!`], sockel's catalogs as a phrasebook [`Catalog`], from the
 //!   `sockel::l10n::SOURCES` the app passes in;
 //! * [`Provide`], a component providing the [`Phrases`] in context as the
-//!   [`Translator`] below it;
+//!   [`Translator`] below it, and [`translator`], the function it is built on;
 //! * [`missing`], the ids an app in a language sockel lacks has left to
 //!   translate.
 //!
@@ -78,7 +77,6 @@
 //!
 //! [`Catalog`]: crate::Catalog
 //! [`Phrases`]: crate::Phrases
-//! [`Translate`]: ::sockel026::l10n::Translate
 //! [`Translator`]: ::sockel026::l10n::Translator
 
 use ::sockel026 as sockel_core;
@@ -90,7 +88,7 @@ pub use sockel_core::l10n::Source as SockelSource;
 #[path = "sockel.rs"]
 mod glue;
 
-pub use self::glue::{__sources, PREFIX, Provide, ProvideProps, missing};
+pub use self::glue::{__sources, PREFIX, Provide, ProvideProps, missing, translator};
 
 /// sockel's catalogs, `sockel::l10n::SOURCES`, as a [`Catalog`] named
 /// `sockel` with the prefix [`PREFIX`], for a `static`.

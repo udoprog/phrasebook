@@ -40,7 +40,7 @@ impl Source {
 /// An app's catalog:
 ///
 /// ```
-/// use phrasebook_catalog::{Catalog, Lang, Source};
+/// use phrasebook_core::{Catalog, Lang, Source};
 ///
 /// const SV_SE: Lang = Lang::new("sv-SE");
 ///
@@ -55,7 +55,7 @@ impl Source {
 /// A library's, whose ids all start with its prefix:
 ///
 /// ```
-/// use phrasebook_catalog::{Catalog, Lang, Source};
+/// use phrasebook_core::{Catalog, Lang, Source};
 ///
 /// pub static L10N: Catalog = Catalog::new("watchword", &[
 ///     Source::new(Lang::EN_US, "watchword-sign-in = Sign in"),

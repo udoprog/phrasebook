@@ -16,11 +16,13 @@ current language. Components look messages up with [`Phrases::text`] and
 which an app adds to its phrasebook and can override or translate, and
 which the library falls back to when the app provides nothing.
 
-[`Lang`], [`Catalog`] and [`Source`] are defined in their own crate,
-[phrasebook-catalog], and re-exported here. A library's catalog names
-that crate's `Catalog`, which changes far more rarely than phrasebook, so
-it survives phrasebook's breaking releases: an app moves to a new
-phrasebook without waiting for every library it uses to move with it.
+[`Catalog`], [`Phrasebook`], [`Phrases`] and the types they are made of are
+defined in their own crate, [phrasebook-core], and re-exported here. It
+changes far more rarely than phrasebook, and is what a library depends on
+for its catalog and components, so an app moves to a new phrasebook without
+waiting for every library it uses to move with it. phrasebook adds what an
+app needs around them: [`check`] for its tests, [`browser`], and
+integrations such as [`sockel026`].
 
 The design is in [`docs/design.md`], including which dependencies appear
 in the API and what is deliberately left breaking-prone.
@@ -38,12 +40,12 @@ need a feature are marked with it.
 | *(none)* | | [`Lang`], [`Catalog`] and [`Source`] |
 | `std` (default) | [`check`] | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`], [`args!`], and the [`check`] test helpers |
 | `alloc` | | nothing yet; enabled by `std` |
-| `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, `Phrases::store`, and numbers formatted in the handle's language |
-| `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `ImplicitClone` and `IntoPropValue` impls, and the [`or_default`] and [`or_catalog`] helpers for components rendered without a provided handle; turns on phrasebook-catalog's `yew023` for the impls on [`Lang`] |
+| `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, and numbers formatted in the handle's language |
+| `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `ImplicitClone` and `IntoPropValue` impls, and the [`or_default`] and [`or_catalog`] helpers for components rendered without a provided handle |
 | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
-| `koine03` | [`koine03`] | conversions between [`Lang`] and koine 0.3's `Language`, `Country` and `Locale`, koine's English names of languages (`koine03::name`), and a warning for declared languages koine does not know; turns on phrasebook-catalog's `koine03` for the conversions |
-| `koine05` | [`koine05`] | the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`]; turns on phrasebook-catalog's `koine05` |
+| `koine03` | [`koine03`] | conversions between [`Lang`] and koine 0.3's `Language`, `Country` and `Locale`, koine's English names of languages (`koine03::name`), and a warning for declared languages koine does not know |
+| `koine05` | [`koine05`] | the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`] |
 
 Fluent and unic-langid are used underneath but appear nowhere in the
 API, so upgrading them is never a breaking change. A dependency that is
@@ -52,9 +54,9 @@ feature and module, so a later version can be added beside it.
 
 `yew023` does not enable `browser`; an app in the browser enables both.
 
-`yew023`, `koine03` and `koine05` forward to phrasebook-catalog's features
-of the same names, because only the crate that defines [`Lang`] may implement
-yew's and koine's traits for it.
+`std`, `browser`, `yew023`, `koine03` and `koine05` turn on phrasebook-core's
+features of the same names. The [`yew023`] module is phrasebook-core's as it
+is, so a library's components and an app's use the same hooks.
 
 <br>
 
@@ -121,7 +123,7 @@ asks for with the ones a catalog defines, both ways.
 The context type is [`Phrases`] itself. The app's root owns the handle as
 app state and provides it with yew's own `ContextProvider<Phrases>`; on a
 language change it provides `phrases.with_lang(lang)` (and, with `browser`,
-calls `browser::set_document_lang` and `store`). Components read it with
+calls `browser::set_document_lang` and `browser::store`). Components read it with
 the `use_phrases` hook, or keep a `PhrasesContext` in a struct component.
 
 ```rust
@@ -202,7 +204,7 @@ cd examples/app && trug serve
 [`or_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_catalog.html
 [`or_default`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_default.html
 [`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
-[phrasebook-catalog]: https://docs.rs/phrasebook-catalog/latest/phrasebook_catalog/index.html
+[phrasebook-core]: https://docs.rs/phrasebook-core/latest/phrasebook_core/index.html
 [`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg
 [`Phrases::text`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.text
 [`Phrases`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html

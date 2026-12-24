@@ -71,8 +71,7 @@ use fluent_bundle::resolver::errors::ReferenceKind;
 use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
 use fluent_syntax::ast;
 
-use crate::phrasebook::{NUMBER, entry_id, new_bundle, parse};
-use crate::syntax::walk;
+use crate::syntax::{NUMBER, entry_id, new_bundle, owns, parse, walk};
 use crate::{Catalog, Lang, Source};
 
 type Pattern<'a> = ast::Pattern<&'a str>;
@@ -152,7 +151,7 @@ fn check_source(
             )),
         }
 
-        if !crate::phrasebook::owns(catalog, name) {
+        if !owns(catalog, name) {
             let prefix = catalog.prefix().unwrap_or_default();
             report(format!(
                 "`{key}` does not start with the catalog's prefix `{prefix}`"
@@ -162,7 +161,7 @@ fn check_source(
 
     let libraries = parse_all(libraries, source.lang());
     let mut scope = Scope::default();
-    let mut bundle = new_bundle(source.lang(), false, false);
+    let mut bundle = new_bundle(source.lang());
 
     for resource in iter::once(&resource).chain(&libraries) {
         scope.add(resource);

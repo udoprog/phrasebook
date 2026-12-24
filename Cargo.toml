@@ -1,6 +1,6 @@
 [package]
 name = "phrasebook"
-version = "0.3.2"
+version = "0.4.0"
 authors = ["John-John Tedro <udoprog@tedro.se>"]
 edition = "2024"
 description = "Fluent localization for Rust web frontends: message catalogs per language, arguments and plurals, a remembered language choice in the browser."
@@ -13,7 +13,7 @@ categories = ["internationalization", "localization", "wasm", "web-programming"]
 include = ["/src/**", "/tests/**", "/examples/tour.rs", "/README.md", "/LICENSE-*", "/Cargo.toml"]
 
 [workspace]
-members = ["crates/phrasebook-catalog"]
+members = ["crates/phrasebook-core"]
 exclude = ["examples/app"]
 
 [lints.rust]
@@ -32,24 +32,24 @@ rustdoc-args = ["--cfg", "phrasebook_docsrs"]
 
 [features]
 default = ["std"]
-std = ["alloc", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid", "dep:tracing", "tracing/std"]
-alloc = []
-browser = ["std", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:intl-memoizer"]
-yew023 = ["std", "dep:yew023", "phrasebook-catalog/yew023"]
-koine03 = ["std", "dep:koine03", "koine03/std", "phrasebook-catalog/koine03"]
-koine05 = ["std", "dep:koine05", "koine05/std", "phrasebook-catalog/koine05"]
-sockel024 = ["yew023", "dep:sockel024"]
-sockel026 = ["yew023", "dep:sockel026"]
+std = ["alloc", "phrasebook-core/std", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid"]
+alloc = ["phrasebook-core/alloc"]
+browser = ["std", "phrasebook-core/browser", "dep:web-sys"]
+yew023 = ["std", "phrasebook-core/yew023"]
+koine03 = ["std", "phrasebook-core/koine03", "dep:koine03", "koine03/std"]
+koine05 = ["std", "phrasebook-core/koine05", "dep:koine05", "koine05/std"]
+sockel024 = ["yew023", "dep:yew023", "dep:sockel024"]
+sockel026 = ["yew023", "dep:yew023", "dep:sockel026"]
 
-# `Lang`, `Source` and `Catalog`, re-exported at the crate root. Not pinned:
-# it is released on its own, so a library's catalog outlives phrasebook's
-# breaking releases.
+# `Phrases`, `Catalog` and what they are made of, re-exported at the crate
+# root. Not pinned: it is released on its own, so a library's catalog and
+# components outlive phrasebook's breaking releases.
 [dependencies]
-phrasebook-catalog = { path = "crates/phrasebook-catalog", version = "0.1.2" }
+phrasebook-core = { path = "crates/phrasebook-core", version = "1.0.0", default-features = false }
+# For `check`, which reads a catalog's syntax tree.
 fluent-bundle = { version = "0.16.0", optional = true }
 fluent-syntax = { version = "0.12.0", optional = true }
 unic-langid = { version = "0.9.6", optional = true }
-tracing = { version = "0.1.44", default-features = false, optional = true }
 yew023 = { package = "yew", version = "0.23.0", optional = true }
 koine03 = { package = "koine", version = "0.3.0", default-features = false, features = ["locale"], optional = true }
 koine05 = { package = "koine", version = "0.5.0", default-features = false, features = ["locale"], optional = true }
@@ -58,9 +58,6 @@ sockel026 = { version = "0.26", package = "sockel-core", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3.77", features = ["Document", "Element", "Navigator", "Storage", "Window"], optional = true }
-js-sys = { version = "0.3.77", optional = true }
-wasm-bindgen = { version = "0.2.100", optional = true }
-intl-memoizer = { version = "0.5.3", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.80"

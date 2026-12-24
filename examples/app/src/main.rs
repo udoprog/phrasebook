@@ -85,7 +85,7 @@ impl Component for App {
             Msg::SetLang(lang) => {
                 self.phrases = self.phrases.with_lang(lang);
                 browser::set_document_lang(lang);
-                self.phrases.store();
+                browser::store(self.phrases.lang());
                 true
             }
         }

@@ -19,10 +19,10 @@
 //! `locale.with_script(Script::DEFAULT)`. A [`Locale`] made from a [`Lang`]
 //! has no script.
 //!
-//! The conversions, and [`Error`], are phrasebook-catalog's, which defines
+//! The conversions, and [`Error`], are phrasebook-core's, which defines
 //! [`Lang`] and so may implement koine's traits for it; this module
-//! re-exports them beside [`is_known`] and [`name`], and this feature turns
-//! on phrasebook-catalog's `koine05` feature.
+//! re-exports them beside [`name`], and this feature turns
+//! on phrasebook-core's `koine05` feature.
 //!
 //! With this feature on, [`Builder::build`] also warns about a declared
 //! language koine does not know (see [`is_known`]). An app with no name of
@@ -72,27 +72,7 @@
 use crate::Lang;
 
 #[doc(inline)]
-pub use phrasebook_catalog::koine05::{Error, country, lang, language, locale};
-
-/// Whether koine knows a [`Lang`]: its language is in koine's table and,
-/// when it has a region, the language and country are a combination koine
-/// lists as a valid locale.
-///
-/// ```
-/// use phrasebook::{Lang, koine05};
-///
-/// assert!(koine05::is_known(Lang::new("sv")));
-/// assert!(koine05::is_known(Lang::new("sv-FI")));
-/// assert!(!koine05::is_known(Lang::new("sv-JP")));
-/// assert!(!koine05::is_known(Lang::new("xx")));
-/// ```
-pub fn is_known(lang: Lang) -> bool {
-    match locale(lang) {
-        Some(locale) if lang.region().is_some() => locale.is_listed(),
-        Some(_) => true,
-        None => false,
-    }
-}
+pub use phrasebook_core::koine05::{Error, country, is_known, lang, language, locale};
 
 /// koine's English reference name for a [`Lang`]'s language, or `None` if
 /// koine does not know it. The region is not part of the name, so `en-US`
@@ -110,24 +90,7 @@ pub fn name(lang: Lang) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use ::koine05::Locale;
-
     use super::*;
-
-    #[test]
-    fn known() {
-        assert!(is_known(Lang::EN_US));
-        assert!(is_known(Lang::new("en")));
-        assert!(is_known(Lang::new("fil")));
-        assert!(!is_known(Lang::new("xx")));
-        assert!(!is_known(Lang::new("en-ZZ")));
-        assert!(!is_known(Lang::new("sv-JP")));
-
-        for locale in ::koine05::locale::iter().step_by(13) {
-            let lang = Lang::try_from(Locale::from(locale)).unwrap();
-            assert!(is_known(lang), "{lang}");
-        }
-    }
 
     #[test]
     fn names() {

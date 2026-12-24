@@ -18,14 +18,11 @@
 //!   on, over the `Option<Phrases>` that `use_context` returns, for a
 //!   component rendered where nothing provides a handle.
 //!
-//! The impls on [`Lang`] are phrasebook-catalog's, which defines `Lang`;
-//! this feature turns on its `yew023` feature.
-//!
 //! # Providing the handle
 //!
 //! The app's root owns the handle as app state. On a language change it
-//! calls [`Phrases::with_lang`] (and with the `browser` feature,
-//! `browser::set_document_lang` to mark the page and `Phrases::store` to
+//! calls [`Phrases::with_lang`] (and with phrasebook's `browser` feature,
+//! `browser::set_document_lang` to mark the page and `browser::store` to
 //! remember the choice) and provides the new handle, which
 //! re-renders every component reading it. A component deep in the tree
 //! that changes the language, such as a picker, gets a `Callback<Lang>`
@@ -33,8 +30,8 @@
 //!
 //! ```
 //! # extern crate yew023 as yew;
-//! use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source};
-//! use phrasebook::yew023::use_phrases;
+//! use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source};
+//! use phrasebook_core::yew023::use_phrases;
 //! use yew::prelude::*;
 //!
 //! const SV_SE: Lang = Lang::new("sv-SE");
@@ -65,7 +62,7 @@
 //!     type Properties = ();
 //!
 //!     fn create(_: &Context<Self>) -> Self {
-//!         // With the `browser` feature, start from the remembered or
+//!         // With phrasebook's `browser` feature, start from the remembered or
 //!         // preferred language: `browser::initial(&phrasebook())`.
 //!         let phrases = phrasebook().phrases(Lang::EN_US);
 //!         Self { phrases }
@@ -75,8 +72,8 @@
 //!         match msg {
 //!             Msg::SetLang(lang) => {
 //!                 self.phrases = self.phrases.with_lang(lang);
-//!                 // With the `browser` feature:
-//!                 // `browser::set_document_lang(lang); self.phrases.store();`
+//!                 // With phrasebook's `browser` feature:
+//!                 // `browser::set_document_lang(lang); browser::store(lang);`
 //!                 true
 //!             }
 //!         }
@@ -135,8 +132,8 @@
 //!
 //! ```
 //! # extern crate yew023 as yew;
-//! use phrasebook::{Catalog, Lang, Source};
-//! use phrasebook::yew023::use_phrases_with;
+//! use phrasebook_core::{Catalog, Lang, Source};
+//! use phrasebook_core::yew023::use_phrases_with;
 //! use yew::prelude::*;
 //!
 //! pub static L10N: Catalog = Catalog::new("watchword", &[
@@ -164,8 +161,8 @@
 //!
 //! ```
 //! # extern crate yew023 as yew;
-//! use phrasebook::{Catalog, Lang, Phrases, Source};
-//! use phrasebook::yew023::PhrasesContext;
+//! use phrasebook_core::{Catalog, Lang, Phrases, Source};
+//! use phrasebook_core::yew023::PhrasesContext;
 //! use yew::prelude::*;
 //!
 //! pub static L10N: Catalog = Catalog::new("watchword", &[
@@ -202,25 +199,40 @@
 //!     }
 //! }
 //! ```
-//!
-//! [`ImplicitClone`]: yew023::html::ImplicitClone
-//! [`IntoPropValue`]: yew023::html::IntoPropValue
-//! [`Lang`]: crate::Lang
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use yew023::context::ContextHandle;
 use yew023::functional::{Hook, HookContext, use_context};
-use yew023::html::{BaseComponent, ImplicitClone, Scope};
+use yew023::html::{BaseComponent, ImplicitClone, IntoPropValue, Scope};
+use yew023::virtual_dom::AttrValue;
 use yew023::{Callback, Html};
 
-use crate::{Args, Catalog, Language, Phrases};
+use crate::{Args, Catalog, Lang, Language, Phrases};
 
 /// Cheap to clone: an `Rc` and a few words.
 impl ImplicitClone for Phrases {}
 
 /// Cheap to clone: a language and a `&'static str`.
 impl ImplicitClone for Language {}
+
+/// `Copy`.
+impl ImplicitClone for Lang {}
+
+/// The language's tag, such as `sv-SE`, for an element's `lang` attribute.
+impl IntoPropValue<AttrValue> for Lang {
+    fn into_prop_value(self) -> AttrValue {
+        AttrValue::Rc(Rc::from(self.to_string()))
+    }
+}
+
+/// The language's tag, such as `sv-SE`, for an element's `lang` attribute.
+impl IntoPropValue<Option<AttrValue>> for Lang {
+    fn into_prop_value(self) -> Option<AttrValue> {
+        Some(self.into_prop_value())
+    }
+}
 
 thread_local! {
     static WARNED: Cell<bool> = const { Cell::new(false) };
@@ -232,8 +244,8 @@ thread_local! {
 /// thread is logged with `tracing`.
 ///
 /// ```
-/// use phrasebook::Phrases;
-/// use phrasebook::yew023::or_default;
+/// use phrasebook_core::Phrases;
+/// use phrasebook_core::yew023::or_default;
 ///
 /// // What `use_context::<Phrases>()` returns outside a provider.
 /// let phrases = or_default(None);
@@ -262,8 +274,8 @@ pub fn or_default(phrases: Option<Phrases>) -> Phrases {
 /// the catalog alone in its default language.
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Phrasebook, Source};
-/// use phrasebook::yew023::or_catalog;
+/// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
+/// use phrasebook_core::yew023::or_catalog;
 ///
 /// static LIB: Catalog = Catalog::new("lib", &[
 ///     Source::new(Lang::EN_US, "lib-sign-in = Sign in"),
@@ -293,8 +305,8 @@ pub fn or_catalog(phrases: Option<Phrases>, catalog: &'static Catalog) -> Phrase
 ///
 /// ```
 /// # extern crate yew023 as yew;
-/// use phrasebook::{Args, Phrases};
-/// use phrasebook::yew023::html_around;
+/// use phrasebook_core::{Args, Phrases};
+/// use phrasebook_core::yew023::html_around;
 /// use yew::prelude::*;
 ///
 /// // removed = Removed { $user } from the team
@@ -331,7 +343,7 @@ pub fn html_around(
 ///
 /// ```
 /// # extern crate yew023 as yew;
-/// use phrasebook::yew023::use_phrases;
+/// use phrasebook_core::yew023::use_phrases;
 /// use yew::prelude::*;
 ///
 /// #[function_component]
@@ -447,5 +459,21 @@ impl PhrasesContext {
         let changed = phrases != self.phrases;
         self.phrases = phrases;
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use yew023::html::IntoPropValue;
+    use yew023::virtual_dom::AttrValue;
+
+    use crate::Lang;
+
+    #[test]
+    fn lang_attribute() {
+        let value: AttrValue = Lang::new("sv-SE").into_prop_value();
+        assert_eq!(&*value, "sv-SE");
+        let value: Option<AttrValue> = Lang::EN_US.into_prop_value();
+        assert_eq!(value.as_deref(), Some("en-US"));
     }
 }

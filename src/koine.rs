@@ -1,65 +1,37 @@
-//! Conversions between [`Lang`] and koine 0.5's compact identifiers.
+//! Conversions between [`Lang`] and koine's compact identifiers.
 //!
 //! A [`Lang`] is only the shape of a tag, while [koine] knows which languages,
-//! scripts and countries exist. So each conversion to koine is an [`Option`],
+//! scripts and regions exist. So converting to koine gives an [`Option`],
 //! `None` where koine does not know a part of the tag. Going back spells the
 //! language as koine displays it, with its ISO 639-1 code where there is one:
 //! `swe` becomes `sv`.
 //!
 //! ```
-//! # extern crate koine05 as koine;
-//! use koine::{Country, Language, Script};
-//! use phrasebook::{koine05, lang};
+//! use koine::{Language, Region, Script};
+//! use phrasebook::{koine as convert, lang};
 //!
-//! let locale = koine05::locale(lang!("zh-Hant-TW")).unwrap();
+//! let locale = convert::locale(lang!("zh-Hant-TW")).unwrap();
 //! assert_eq!(locale.language(), Language::new(b"zho"));
 //! assert_eq!(locale.script(), Script::HANT);
-//! assert_eq!(locale.country(), Country::new(b"TW"));
+//! assert_eq!(locale.region(), Region::new(b"TW"));
 //!
-//! assert_eq!(koine05::lang(locale), Some(lang!("zh-Hant-TW")));
-//! assert_eq!(koine05::locale(lang!("xx")), None);
+//! assert_eq!(convert::lang(locale), Some(lang!("zh-Hant-TW")));
+//! assert_eq!(convert::locale(lang!("xx")), None);
 //! ```
 //!
 //! An app can assert in a test that koine knows each language it declares, with
 //! [`is_known`], and take a language's English name from [`name`].
 //!
-//! [koine]: https://docs.rs/koine/0.5
+//! [koine]: https://docs.rs/koine/1
 
-use ::koine05::{Country, Language, Locale, Script};
+use ::koine::{Language, Locale};
 
 use crate::Lang;
-
-/// The koine language of a [`Lang`], or `None` if koine does not know it.
-pub fn language(lang: Lang) -> Option<Language> {
-    Language::from_code(lang.language())
-}
-
-/// The koine script of a [`Lang`], or `None` if it has none or koine does not
-/// know it.
-pub fn script(lang: Lang) -> Option<Script> {
-    Script::from_code(lang.script()?)
-}
-
-/// The koine country of a [`Lang`]'s region, or `None` if it has none or koine
-/// does not know it. An area such as `419` is not a country.
-pub fn country(lang: Lang) -> Option<Country> {
-    Country::from_code(lang.region()?)
-}
 
 /// The koine locale of a [`Lang`], or `None` if koine does not know its
 /// language, or the script or region it has.
 pub fn locale(lang: Lang) -> Option<Locale> {
-    let script = match lang.script() {
-        Some(_) => script(lang)?,
-        None => Script::DEFAULT,
-    };
-
-    let country = match lang.region() {
-        Some(_) => country(lang)?,
-        None => Country::DEFAULT,
-    };
-
-    Some(Locale::new(language(lang)?, country).with_script(script))
+    Locale::from_code(&lang.to_string())
 }
 
 /// The [`Lang`] of a koine locale, or `None` for [`Locale::DEFAULT`].
@@ -67,16 +39,22 @@ pub fn lang(locale: Locale) -> Option<Lang> {
     Lang::new(&locale.to_string())
 }
 
+/// The koine language of a [`Lang`], or `None` if koine does not know it,
+/// whatever the script and region.
+pub fn language(lang: Lang) -> Option<Language> {
+    Language::from_code(lang.language())
+}
+
 /// Whether koine knows every part of a [`Lang`] and, when it has a region,
 /// lists the language as used there.
 ///
 /// ```
-/// use phrasebook::{koine05, lang};
+/// use phrasebook::{koine, lang};
 ///
-/// assert!(koine05::is_known(lang!("sv")));
-/// assert!(koine05::is_known(lang!("sv-FI")));
-/// assert!(!koine05::is_known(lang!("sv-JP")));
-/// assert!(!koine05::is_known(lang!("xx")));
+/// assert!(koine::is_known(lang!("sv")));
+/// assert!(koine::is_known(lang!("es-419")));
+/// assert!(!koine::is_known(lang!("sv-JP")));
+/// assert!(!koine::is_known(lang!("xx")));
 /// ```
 pub fn is_known(lang: Lang) -> bool {
     locale(lang).is_some_and(|locale| lang.region().is_none() || locale.is_listed())
@@ -86,9 +64,9 @@ pub fn is_known(lang: Lang) -> bool {
 /// know it. The script and region are not part of the name.
 ///
 /// ```
-/// use phrasebook::{koine05, lang};
+/// use phrasebook::{koine, lang};
 ///
-/// assert_eq!(koine05::name(lang!("sv-SE")), Some("Swedish"));
+/// assert_eq!(koine::name(lang!("sv-SE")), Some("Swedish"));
 /// ```
 pub fn name(lang: Lang) -> Option<&'static str> {
     language(lang)?.name()
@@ -107,6 +85,7 @@ mod tests {
             tag!("fil-PH"),
             tag!("zh-Hant"),
             tag!("zh-Hant-TW"),
+            tag!("es-419"),
             tag!("und"),
         ] {
             let locale = locale(lang).unwrap();
@@ -126,23 +105,41 @@ mod tests {
             tag!("xx-SE"),
             tag!("sv-ZZ"),
             tag!("sv-Zzxy"),
-            tag!("es-419"),
+            tag!("es-999"),
         ] {
             assert_eq!(locale(lang), None, "{lang}");
             assert!(!is_known(lang), "{lang}");
         }
 
-        assert_eq!(script(tag!("sv")), None);
-        assert_eq!(country(tag!("sv")), None);
+        assert_eq!(language(tag!("sv-ZZ")), Some(Language::new(b"swe")));
     }
 
+    /// Every code of koine's is a tag that phrasebook takes, and the two read
+    /// what a browser reports alike. koine differs on `_` between parts, which it does
+    /// not take, and on `zh-cmn`, which it reads as `cmn`.
     #[test]
-    fn listed_locales_are_known() {
-        for locale in ::koine05::locale::iter().step_by(13) {
-            let lang = lang(Locale::from(locale)).unwrap();
+    fn agrees_with_koine() {
+        for entry in ::koine::locale::iter() {
+            let locale = Locale::from(entry);
+            let lang = lang(locale).unwrap();
+            assert_eq!(super::locale(lang), Some(locale), "{lang}");
             assert!(is_known(lang), "{lang}");
         }
 
+        for tag in [
+            "en-US-u-hc-h23",
+            "de-CH-1996",
+            "ca-valencia",
+            "es-419",
+            "sr-Latn-u-nu-latn",
+        ] {
+            let lang = Lang::parse(tag).unwrap();
+            assert_eq!(Locale::from_tag(tag), locale(lang), "{tag}");
+        }
+    }
+
+    #[test]
+    fn known() {
         assert!(is_known(tag!("en")));
         assert!(is_known(tag!("zh-Hant-TW")));
         assert!(!is_known(tag!("sv-JP")));

@@ -40,7 +40,7 @@ need a feature are marked with it.
 | `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and `ImplicitClone` and `IntoPropValue` impls |
 | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
-| `koine05` | [`koine05`] | conversions between [`Lang`] and koine 0.5's `Language`, `Script`, `Country` and `Locale`, whether koine knows a language, and its English name |
+| `koine` | [`koine`] | conversions between [`Lang`] and koine's `Language` and `Locale`, whether koine knows a language, and its English name |
 
 Fluent and unic-langid are used underneath but appear nowhere in the
 API, so upgrading them is never a breaking change. A dependency that is
@@ -192,7 +192,7 @@ cd examples/app && trug serve
 [`check`]: https://docs.rs/phrasebook/latest/phrasebook/check/index.html
 [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
-[`koine05`]: https://docs.rs/phrasebook/latest/phrasebook/koine05/index.html
+[`koine`]: https://docs.rs/phrasebook/latest/phrasebook/koine/index.html
 [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
 [`lang!`]: https://docs.rs/phrasebook/latest/phrasebook/macro.lang.html
 [`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html

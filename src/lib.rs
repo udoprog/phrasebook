@@ -37,7 +37,7 @@
 //! | `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and `ImplicitClone` and `IntoPropValue` impls |
 //! | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 //! | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
-//! | `koine05` | [`koine05`] | conversions between [`Lang`] and koine 0.5's `Language`, `Script`, `Country` and `Locale`, whether koine knows a language, and its English name |
+//! | `koine` | [`koine`] | conversions between [`Lang`] and koine's `Language` and `Locale`, whether koine knows a language, and its English name |
 //!
 //! Fluent and unic-langid are used underneath but appear nowhere in the
 //! API, so upgrading them is never a breaking change. A dependency that is
@@ -191,7 +191,7 @@
 //! [`check`]: crate::check
 //! [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 //! [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
-//! [`koine05`]: crate::koine05
+//! [`koine`]: crate::koine
 //! [`Lang`]: crate::Lang
 //! [`lang!`]: crate::lang!
 //! [`Phrasebook`]: crate::Phrasebook
@@ -223,9 +223,9 @@ mod syntax;
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "browser")))]
 pub mod browser;
 
-#[cfg(feature = "koine05")]
-#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine05")))]
-pub mod koine05;
+#[cfg(feature = "koine")]
+#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine")))]
+pub mod koine;
 
 #[cfg(feature = "std")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "std")))]

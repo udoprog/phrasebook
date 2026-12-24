@@ -129,7 +129,7 @@ macro_rules! args {
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "std")))]
 macro_rules! __args_name {
     ($name:ident) => {
-        stringify!($name)
+        ::core::stringify!($name)
     };
     ($name:literal) => {
         $name

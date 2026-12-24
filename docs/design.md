@@ -424,8 +424,10 @@ impl Builder {
 
 **Negotiation.** Among declared languages with the same primary subtag, one in
 the same script comes before one in the same region, and the first declared
-before its equals. Chinese and Serbian tags often leave the script out, so
-their usual one is filled in: `zh-TW` picks `zh-Hant` over `zh-Hans`. `es-MX`
+before its equals. A tag that does not say its script comes between the same
+script and another: `pa-Guru-IN` picks `pa` over `pa-Arab`. Chinese and Serbian
+tags often leave the script out, so their usual one is filled in: `zh-TW` picks
+`zh-Hant` over `zh-Hans`. `es-MX`
 and the other regions CLDR places under `es-419` pick that over `es-ES`. A
 language in another script still comes before the next preferred language. This
 is a small part of CLDR's language matching, and the docs leave room to refine
@@ -1150,6 +1152,9 @@ Before phrasebook-core 1.0:
   told apart by its address (`has_catalog`, the handle's equality), and a copy
   is another catalog that looks the same. `Copy` would also have ruled out
   owned text.
+- **`Builder` is neither `Send` nor `Sync`.** It was both by accident of its
+  fields, which would have made an option holding an `Rc`, such as a callback, a
+  breaking change. The phrasebook it builds is neither either.
 - **Auto traits are asserted in a test.** `Args` and `Value` are `Send` only as
   long as fluent's types are, so a fluent upgrade could take that away unseen.
 

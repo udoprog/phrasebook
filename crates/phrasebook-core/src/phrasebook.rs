@@ -2,6 +2,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::HashSet;
 use std::collections::hash_map::{Entry, HashMap};
 use std::fmt;
+use std::marker::PhantomData;
 use std::ptr;
 use std::rc::Rc;
 
@@ -115,6 +116,7 @@ impl Phrasebook {
             catalogs: Vec::new(),
             use_isolating: false,
             locale_numbers: true,
+            _not_send: PhantomData,
         }
     }
 
@@ -260,6 +262,9 @@ pub struct Builder {
     catalogs: Vec<&'static Catalog>,
     use_isolating: bool,
     locale_numbers: bool,
+    /// Keeps it from being `Send` or `Sync`, as what it builds is neither, so
+    /// that an option holding an `Rc` can be added without a breaking change.
+    _not_send: PhantomData<Rc<()>>,
 }
 
 impl Builder {

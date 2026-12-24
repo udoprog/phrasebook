@@ -2,8 +2,13 @@ use crate::Lang;
 
 /// How well `offered` serves someone who wants `wanted`, for two tags of the
 /// same language: the script counts first, then the region.
-pub(crate) fn closeness(wanted: Lang, offered: Lang) -> (bool, u8) {
-    let script = usual_script(&wanted) == usual_script(&offered);
+pub(crate) fn closeness(wanted: Lang, offered: Lang) -> (u8, u8) {
+    let script = match (usual_script(&wanted), usual_script(&offered)) {
+        (wanted, offered) if wanted == offered => 2,
+        (Some(_), Some(_)) => 0,
+        // One of them does not say, so they may be the same.
+        _ => 1,
+    };
 
     let region = if wanted.region() == offered.region() {
         2

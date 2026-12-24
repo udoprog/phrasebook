@@ -808,6 +808,12 @@ fn negotiates_scripts() {
     let serbian = book(&[lang!("sr-Latn"), lang!("sr")]);
     assert_eq!(serbian.negotiate(["sr-RS"]), lang!("sr"));
     assert_eq!(serbian.negotiate(["sr-Latn-RS"]), lang!("sr-Latn"));
+
+    // A language without its script may be in the wanted one; another script
+    // is not.
+    let punjabi = book(&[Lang::EN_US, lang!("pa-Arab"), lang!("pa")]);
+    assert_eq!(punjabi.negotiate(["pa-Guru-IN"]), lang!("pa"));
+    assert_eq!(punjabi.negotiate(["pa-Arab-PK"]), lang!("pa-Arab"));
 }
 
 #[test]
@@ -856,6 +862,37 @@ fn plurals_with_scripts_and_areas() {
         assert_eq!(phrases.msg("n", &args!(n = 1)), one, "{lang}");
         assert_eq!(phrases.msg("n", &args!(n = 5)), "other", "{lang}");
     }
+}
+
+/// Any number an app passes is given a plural category, or none.
+#[test]
+fn selecting_on_extreme_numbers() {
+    static CATALOG: Catalog = Catalog::new(
+        "extremes",
+        &[Source::new(
+            Lang::EN_US,
+            "n = { $n ->\n    [one] one\n   *[other] other\n}\n",
+        )],
+    );
+
+    let phrases = Phrases::from_catalog(&CATALOG);
+
+    for n in [
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::MAX,
+        f64::MIN,
+        f64::MIN_POSITIVE,
+        f64::EPSILON,
+        0.1 + 0.2,
+        1e20,
+    ] {
+        assert_eq!(phrases.msg("n", &args!(n = n)), "other", "{n}");
+    }
+
+    assert_eq!(phrases.msg("n", &args!(n = u128::MAX)), "other");
+    assert_eq!(phrases.msg("n", &args!(n = i128::MIN)), "other");
 }
 
 /// What a type is follows from its private fields, so a change to those must

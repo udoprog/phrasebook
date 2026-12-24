@@ -35,13 +35,11 @@
 //!
 //! | Feature | What it provides |
 //! |---|---|
-//! | *(none)* | [`Lang`], [`ParseLangError`], [`Source`] and [`Catalog`] |
+//! | *(none)* | [`Lang`], [`lang!`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 //! | `std` (default) | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`] and [`args!`] |
 //! | `alloc` | nothing yet; enabled by `std` |
 //! | `browser` | numbers formatted in the handle's language, through the browser's `Intl.NumberFormat`; enables `std` |
 //! | `yew023` | [`yew023`], for yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, the helpers they are built on, and yew's `ImplicitClone` and `IntoPropValue` for these types; enables `std` |
-//! | `koine03` | [`koine03`]: `TryFrom` between [`Lang`] and koine 0.3's `Locale` and `Language`, the conversion functions they are built on, and their `Error`; with `std`, a warning for declared languages koine does not know |
-//! | `koine05` | [`koine05`]: the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`] |
 //!
 //! <br>
 //!
@@ -51,9 +49,9 @@
 //!
 //! ```rust
 //! # #[cfg(feature = "std")] {
-//! use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source};
+//! use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source, lang};
 //!
-//! const SV_SE: Lang = Lang::new("sv-SE");
+//! const SV_SE: Lang = lang!("sv-SE");
 //!
 //! pub static L10N: Catalog = Catalog::new("watchword", &[
 //!     Source::new(Lang::EN_US, "watchword-sign-in = Sign in"),
@@ -79,9 +77,8 @@
 //! [`args!`]: crate::args!
 //! [`Args`]: crate::Args
 //! [`Catalog`]: crate::Catalog
-//! [`koine03`]: crate::koine03
-//! [`koine05`]: crate::koine05
 //! [`Lang`]: crate::Lang
+//! [`lang!`]: crate::lang!
 //! [`ParseLangError`]: crate::ParseLangError
 //! [`Phrasebook`]: crate::Phrasebook
 //! [`Phrases`]: crate::Phrases
@@ -105,6 +102,8 @@ mod args;
 mod catalog;
 mod lang;
 #[cfg(feature = "std")]
+mod negotiate;
+#[cfg(feature = "std")]
 mod phrasebook;
 #[cfg(feature = "std")]
 mod phrases;
@@ -113,14 +112,6 @@ mod syntax;
 
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 mod intl;
-
-#[cfg(feature = "koine03")]
-#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine03")))]
-pub mod koine03;
-
-#[cfg(feature = "koine05")]
-#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine05")))]
-pub mod koine05;
 
 #[cfg(feature = "yew023")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "yew023")))]

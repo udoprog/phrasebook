@@ -3,12 +3,12 @@
 
 #![cfg(all(target_arch = "wasm32", feature = "browser"))]
 
-use phrasebook::{Lang, Phrasebook, browser};
+use phrasebook::{Lang, Phrasebook, browser, lang};
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 fn book() -> Phrasebook {
     Phrasebook::builder()
@@ -36,7 +36,7 @@ fn stored_language_is_the_initial_one() {
         let stored = storage().get_item(browser::DEFAULT_KEY).unwrap();
         assert_eq!(stored.as_deref(), Some(tag));
 
-        browser::set_document_lang(Lang::new("de-DE"));
+        browser::set_document_lang(lang!("de-DE"));
         assert_eq!(browser::remembered(&book, browser::DEFAULT_KEY), Some(lang));
         assert_eq!(browser::initial(&book).lang(), lang);
         assert_eq!(document_lang().as_deref(), Some(tag));

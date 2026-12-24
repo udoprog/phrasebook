@@ -4,11 +4,11 @@
 //! An app's root opens its starting handle once,
 //!
 //! ```no_run
-//! use phrasebook::{Lang, Phrasebook, browser};
+//! use phrasebook::{Lang, Phrasebook, browser, lang};
 //!
 //! let book = Phrasebook::builder()
 //!     .language(Lang::EN_US, "English")
-//!     .language(Lang::new("sv-SE"), "Svenska")
+//!     .language(lang!("sv-SE"), "Svenska")
 //!     .build();
 //!
 //! let phrases = browser::initial(&book);
@@ -70,15 +70,15 @@ pub fn initial_lang(book: &Phrasebook, key: &str) -> Lang {
 /// pick up on the next visit. Outside wasm it does nothing.
 ///
 /// ```
-/// use phrasebook::{Lang, Phrasebook, browser};
+/// use phrasebook::{Lang, Phrasebook, browser, lang};
 ///
 /// let book = Phrasebook::builder()
 ///     .language(Lang::EN_US, "English")
-///     .language(Lang::new("sv-SE"), "Svenska")
+///     .language(lang!("sv-SE"), "Svenska")
 ///     .build();
 ///
 /// // On a language the user picked:
-/// let phrases = book.phrases(Lang::new("sv-SE"));
+/// let phrases = book.phrases(lang!("sv-SE"));
 /// browser::set_document_lang(phrases.lang());
 /// browser::store(phrases.lang());
 /// ```
@@ -181,11 +181,12 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lang;
 
     fn book() -> Phrasebook {
         Phrasebook::builder()
             .language(Lang::EN_US, "English")
-            .language(Lang::new("sv-SE"), "Svenska")
+            .language(lang!("sv-SE"), "Svenska")
             .build()
     }
 
@@ -197,7 +198,7 @@ mod tests {
     fn remembered_choice_wins() {
         let book = book();
         let lang = choose(&book, Some("sv-SE"), &strings(&["en-US"]));
-        assert_eq!(lang, Lang::new("sv-SE"));
+        assert_eq!(lang, lang!("sv-SE"));
     }
 
     #[test]
@@ -205,11 +206,11 @@ mod tests {
         let book = book();
         assert_eq!(
             choose(&book, Some("de-DE"), &strings(&["sv"])),
-            Lang::new("sv-SE")
+            lang!("sv-SE")
         );
         assert_eq!(
             choose(&book, Some("???"), &strings(&["sv"])),
-            Lang::new("sv-SE")
+            lang!("sv-SE")
         );
     }
 
@@ -217,14 +218,11 @@ mod tests {
     fn preferences_are_negotiated() {
         let book = book();
         // A user preferring German, then Swedish, gets Swedish.
-        assert_eq!(
-            choose(&book, None, &strings(&["de", "sv"])),
-            Lang::new("sv-SE")
-        );
+        assert_eq!(choose(&book, None, &strings(&["de", "sv"])), lang!("sv-SE"));
         assert_eq!(choose(&book, None, &strings(&["en-GB"])), Lang::EN_US);
         assert_eq!(
             choose(&book, None, &strings(&["sv_FI", "en"])),
-            Lang::new("sv-SE")
+            lang!("sv-SE")
         );
         assert_eq!(choose(&book, None, &[]), Lang::EN_US);
     }
@@ -232,8 +230,8 @@ mod tests {
     #[test]
     fn host_finds_and_stores_nothing() {
         let book = book();
-        store(Lang::new("sv-SE"));
-        store_as(Lang::new("sv-SE"), "other");
+        store(lang!("sv-SE"));
+        store_as(lang!("sv-SE"), "other");
         assert_eq!(remembered(&book, DEFAULT_KEY), None);
         assert!(preferred().is_empty());
         assert_eq!(initial_lang(&book, DEFAULT_KEY), Lang::EN_US);

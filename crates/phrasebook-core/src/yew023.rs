@@ -30,11 +30,11 @@
 //!
 //! ```
 //! # extern crate yew023 as yew;
-//! use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source};
+//! use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source, lang};
 //! use phrasebook_core::yew023::use_phrases;
 //! use yew::prelude::*;
 //!
-//! const SV_SE: Lang = Lang::new("sv-SE");
+//! const SV_SE: Lang = lang!("sv-SE");
 //!
 //! static APP: Catalog = Catalog::new("app", &[
 //!     Source::new(Lang::EN_US, "title = Mafia"),
@@ -201,6 +201,7 @@
 //! ```
 
 use std::cell::Cell;
+use std::fmt;
 use std::rc::Rc;
 
 use yew023::context::ContextHandle;
@@ -324,13 +325,13 @@ pub fn html_around(
     let around = phrases.msg_around(id, args, name);
     let mut nodes = Vec::with_capacity(3);
 
-    if !around.before.is_empty() {
-        nodes.push(Html::from(around.before));
+    if !around.before().is_empty() {
+        nodes.push(Html::from(around.before()));
     }
 
     nodes.push(element);
 
-    if let Some(after) = around.after.filter(|after| !after.is_empty()) {
+    if let Some(after) = around.after().filter(|after| !after.is_empty()) {
         nodes.push(Html::from(after));
     }
 
@@ -372,17 +373,19 @@ pub fn use_phrases() -> impl Hook<Output = Phrases> {
 /// without a provider. Re-renders the component when the root provides a
 /// new handle.
 pub fn use_phrases_with(catalog: &'static Catalog) -> impl Hook<Output = Phrases> {
-    struct UsePhrasesWith(&'static Catalog);
+    struct UsePhrasesWith {
+        catalog: &'static Catalog,
+    }
 
     impl Hook for UsePhrasesWith {
         type Output = Phrases;
 
         fn run(self, ctx: &mut HookContext) -> Phrases {
-            or_catalog(use_context::<Phrases>().run(ctx), self.0)
+            or_catalog(use_context::<Phrases>().run(ctx), self.catalog)
         }
     }
 
-    UsePhrasesWith(catalog)
+    UsePhrasesWith { catalog }
 }
 
 /// A struct component's subscription to the provided handle: the current
@@ -462,16 +465,24 @@ impl PhrasesContext {
     }
 }
 
+impl fmt::Debug for PhrasesContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PhrasesContext")
+            .field("phrases", &self.phrases)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use yew023::html::IntoPropValue;
     use yew023::virtual_dom::AttrValue;
 
-    use crate::Lang;
+    use crate::{Lang, lang};
 
     #[test]
     fn lang_attribute() {
-        let value: AttrValue = Lang::new("sv-SE").into_prop_value();
+        let value: AttrValue = lang!("sv-SE").into_prop_value();
         assert_eq!(&*value, "sv-SE");
         let value: Option<AttrValue> = Lang::EN_US.into_prop_value();
         assert_eq!(value.as_deref(), Some("en-US"));

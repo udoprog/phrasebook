@@ -38,13 +38,11 @@ nowhere in the API, so upgrading them is never a breaking change.
 
 | Feature | What it provides |
 |---|---|
-| *(none)* | [`Lang`], [`ParseLangError`], [`Source`] and [`Catalog`] |
+| *(none)* | [`Lang`], [`lang!`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 | `std` (default) | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`] and [`args!`] |
 | `alloc` | nothing yet; enabled by `std` |
 | `browser` | numbers formatted in the handle's language, through the browser's `Intl.NumberFormat`; enables `std` |
 | `yew023` | [`yew023`], for yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, the helpers they are built on, and yew's `ImplicitClone` and `IntoPropValue` for these types; enables `std` |
-| `koine03` | [`koine03`]: `TryFrom` between [`Lang`] and koine 0.3's `Locale` and `Language`, the conversion functions they are built on, and their `Error`; with `std`, a warning for declared languages koine does not know |
-| `koine05` | [`koine05`]: the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`] |
 
 <br>
 
@@ -53,9 +51,9 @@ nowhere in the API, so upgrading them is never a breaking change.
 A library's catalog, and its words with and without an app:
 
 ```rust
-use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source};
+use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source, lang};
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 pub static L10N: Catalog = Catalog::new("watchword", &[
     Source::new(Lang::EN_US, "watchword-sign-in = Sign in"),
@@ -80,9 +78,8 @@ assert_eq!(&*book.phrases(SV_SE).text("watchword-sign-in"), "Logga in");
 [`args!`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/macro.args.html
 [`Args`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/struct.Args.html
 [`Catalog`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/struct.Catalog.html
-[`koine03`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/koine03/index.html
-[`koine05`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/koine05/index.html
 [`Lang`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/struct.Lang.html
+[`lang!`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/macro.lang.html
 [`ParseLangError`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/struct.ParseLangError.html
 [`Phrasebook`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/struct.Phrasebook.html
 [`Phrases`]: https://docs.rs/phrasebook-core/latest/phrasebook_core/struct.Phrases.html

@@ -1,165 +1,184 @@
 use core::fmt;
 use core::str::FromStr;
 
-/// A language identifier: a language subtag and an optional region subtag,
-/// such as `en-US` or `sv`.
+/// A language identifier: a language, an optional script and an optional
+/// region, such as `sv`, `en-US`, `zh-Hant` or `es-419`.
 ///
-/// It is small and `Copy`, compares and hashes like the tag it spells, and
-/// displays canonically, with the language in lower case and the region in
-/// upper case. Only the shape of the tag is checked: two or three letters of
-/// language, then optionally two letters of region.
+/// It is small and `Copy`, and displays canonically. Only the shape of a tag
+/// is checked, not that its parts exist. What [`Ord`] sorts by is unspecified.
+///
+/// Use [`lang!`](crate::lang!) for constants and [`Lang::parse`] for tags from
+/// elsewhere.
 ///
 /// # Examples
 ///
 /// ```
-/// use phrasebook_core::Lang;
+/// use phrasebook_core::{Lang, lang};
 ///
-/// const SV_SE: Lang = Lang::new("sv-SE");
+/// const ZH_HANT_TW: Lang = lang!("zh-Hant-TW");
 ///
-/// assert_eq!(SV_SE.language(), "sv");
-/// assert_eq!(SV_SE.region(), Some("SE"));
-/// assert_eq!(SV_SE.primary(), Lang::new("sv"));
-/// assert_eq!(SV_SE.to_string(), "sv-SE");
+/// assert_eq!(ZH_HANT_TW.language(), "zh");
+/// assert_eq!(ZH_HANT_TW.script(), Some("Hant"));
+/// assert_eq!(ZH_HANT_TW.region(), Some("TW"));
+/// assert_eq!(ZH_HANT_TW.primary(), lang!("zh"));
+/// assert_eq!(ZH_HANT_TW.to_string(), "zh-Hant-TW");
 ///
-/// assert_eq!(Lang::parse("SV_se"), Some(SV_SE));
-/// assert_eq!(Lang::parse("zh-Hant-TW"), Some(Lang::new("zh-TW")));
+/// assert_eq!(Lang::parse("zh_hant_tw"), Some(ZH_HANT_TW));
 /// assert_eq!(Lang::parse("english"), None);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Lang {
     /// Lower-case ASCII letters, padded with zeros.
     language: [u8; 3],
-    /// Upper-case ASCII letters, or all zeros for no region.
-    region: [u8; 2],
+    /// Title-case ASCII letters, or all zeros for no script.
+    script: [u8; 4],
+    /// Two upper-case ASCII letters and a zero, three ASCII digits, or all
+    /// zeros for no region.
+    region: [u8; 3],
+}
+
+/// A constant [`Lang`](crate::Lang) from a canonical tag, as
+/// [`Lang::new`](crate::Lang::new) takes. Any other tag is a compile error.
+///
+/// ```
+/// use phrasebook_core::{Lang, lang};
+///
+/// const SV_SE: Lang = lang!("sv-SE");
+/// assert_eq!(SV_SE.to_string(), "sv-SE");
+/// ```
+///
+/// ```compile_fail
+/// use phrasebook_core::{Lang, lang};
+///
+/// const BAD: Lang = lang!("sv_se");
+/// ```
+#[macro_export]
+macro_rules! lang {
+    ($tag:expr $(,)?) => {
+        const {
+            match $crate::Lang::new($tag) {
+                ::core::option::Option::Some(lang) => lang,
+                ::core::option::Option::None => {
+                    ::core::panic!(
+                        "not a canonical language tag, such as `sv`, `en-US` or `zh-Hant`"
+                    )
+                }
+            }
+        }
+    };
 }
 
 impl Lang {
     /// English as spoken in the United States, `en-US`.
-    pub const EN_US: Lang = Lang::new("en-US");
+    pub const EN_US: Lang = Lang {
+        language: *b"en\0",
+        script: [0; 4],
+        region: *b"US\0",
+    };
 
-    /// Construct a language from a canonical tag, `ll`, `lll`, `ll-RR` or
-    /// `lll-RR`, for constants.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the tag does not have that shape, which in a constant is a
-    /// compile error. Use [`Lang::parse`] for tags from elsewhere.
+    /// The language of a canonical tag: two or three lower-case letters, then
+    /// optionally `-` and a title-case script, then optionally `-` and a
+    /// region of two upper-case letters or three digits. `None` for any other
+    /// tag, which [`Lang::parse`] may still take.
     ///
     /// ```
     /// use phrasebook_core::Lang;
     ///
-    /// const SV_SE: Lang = Lang::new("sv-SE");
-    /// const FIL: Lang = Lang::new("fil");
+    /// assert_eq!(Lang::new("en-US"), Some(Lang::EN_US));
+    /// assert_eq!(Lang::new("en_us"), None);
     /// ```
-    ///
-    /// ```compile_fail
-    /// use phrasebook_core::Lang;
-    ///
-    /// const BAD: Lang = Lang::new("sv_se");
-    /// ```
-    #[allow(
-        clippy::panic,
-        reason = "in a constant, which this is for, a panic is a compile error"
-    )]
-    pub const fn new(tag: &str) -> Lang {
-        let (language, region) = match tag.as_bytes() {
-            [language @ .., b'-', a @ b'A'..=b'Z', b @ b'A'..=b'Z'] => (language, [*a, *b]),
-            language => (language, [0; 2]),
+    pub const fn new(tag: &str) -> Option<Lang> {
+        let (language, rest) = match tag.as_bytes() {
+            [a @ b'a'..=b'z', b @ b'a'..=b'z', c @ b'a'..=b'z', rest @ ..] => ([*a, *b, *c], rest),
+            [a @ b'a'..=b'z', b @ b'a'..=b'z', rest @ ..] => ([*a, *b, 0], rest),
+            _ => return None,
         };
 
-        let language = match language {
-            [a @ b'a'..=b'z', b @ b'a'..=b'z'] => [*a, *b, 0],
-            [a @ b'a'..=b'z', b @ b'a'..=b'z', c @ b'a'..=b'z'] => [*a, *b, *c],
-            _ => panic!("a language tag is `ll`, `lll`, `ll-RR` or `lll-RR`"),
+        let (script, rest) = match rest {
+            [
+                b'-',
+                a @ b'A'..=b'Z',
+                b @ b'a'..=b'z',
+                c @ b'a'..=b'z',
+                d @ b'a'..=b'z',
+                rest @ ..,
+            ] => ([*a, *b, *c, *d], rest),
+            rest => ([0; 4], rest),
         };
 
-        Lang { language, region }
+        let region = match rest {
+            [] => [0; 3],
+            [b'-', a @ b'A'..=b'Z', b @ b'A'..=b'Z'] => [*a, *b, 0],
+            [b'-', a @ b'0'..=b'9', b @ b'0'..=b'9', c @ b'0'..=b'9'] => [*a, *b, *c],
+            _ => return None,
+        };
+
+        Some(Lang {
+            language,
+            script,
+            region,
+        })
     }
 
-    /// Parse a tag leniently, as browsers and users write them: any case,
-    /// `-` or `_` between subtags, and script, variant or extension subtags
-    /// ignored. A numeric region such as `419` is ignored too.
+    /// Parse a tag leniently, as browsers and users write them: in any case,
+    /// with `-` or `_` between subtags. Variants, extensions and anything
+    /// else after the region are ignored.
     ///
     /// Returns `None` unless the tag starts with two or three letters.
     ///
     /// ```
-    /// use phrasebook_core::Lang;
+    /// use phrasebook_core::{Lang, lang};
     ///
-    /// assert_eq!(Lang::parse("en_gb"), Some(Lang::new("en-GB")));
-    /// assert_eq!(Lang::parse("sv"), Some(Lang::new("sv")));
-    /// assert_eq!(Lang::parse("es-419"), Some(Lang::new("es")));
+    /// assert_eq!(Lang::parse("en_gb"), Some(lang!("en-GB")));
+    /// assert_eq!(Lang::parse("es-419"), Some(lang!("es-419")));
+    /// assert_eq!(Lang::parse("de-CH-1996"), Some(lang!("de-CH")));
     /// assert_eq!(Lang::parse("*"), None);
     /// ```
     pub fn parse(tag: &str) -> Option<Lang> {
-        let mut subtags = tag.split(['-', '_']);
+        let mut subtags = tag.split(['-', '_']).map(str::as_bytes);
 
-        let first = subtags.next()?.as_bytes();
+        let first = subtags.next()?;
 
-        if !(2..=3).contains(&first.len()) || !first.iter().all(u8::is_ascii_alphabetic) {
+        if !first.iter().all(u8::is_ascii_alphabetic) {
             return None;
         }
 
-        let mut language = [0u8; 3];
+        let language = match first {
+            [a, b] => [*a, *b, 0],
+            [a, b, c] => [*a, *b, *c],
+            _ => return None,
+        };
 
-        for (to, from) in language.iter_mut().zip(first) {
-            *to = from.to_ascii_lowercase();
-        }
-
-        let mut region = [0u8; 2];
+        let mut lang = Lang {
+            language: language.map(|b| b.to_ascii_lowercase()),
+            script: [0; 4],
+            region: [0; 3],
+        };
 
         for subtag in subtags {
-            let subtag = subtag.as_bytes();
-
-            if !subtag.iter().all(u8::is_ascii_alphabetic) {
-                break;
-            }
-
             match subtag {
-                // A script subtag such as `Hant`: skip it and keep looking.
-                [_, _, _, _] => continue,
-                [a, b] => {
-                    region = [a.to_ascii_uppercase(), b.to_ascii_uppercase()];
+                [a, b] if subtag.iter().all(u8::is_ascii_alphabetic) => {
+                    lang.region = [a.to_ascii_uppercase(), b.to_ascii_uppercase(), 0];
                     break;
+                }
+                [a, b, c] if subtag.iter().all(u8::is_ascii_digit) => {
+                    lang.region = [*a, *b, *c];
+                    break;
+                }
+                // An extended language, such as `cmn` in `zh-cmn-Hans`.
+                [_, _, _] if lang.script().is_none() => {}
+                [a, b, c, d]
+                    if subtag.iter().all(u8::is_ascii_alphabetic) && lang.script().is_none() =>
+                {
+                    lang.script = [
+                        a.to_ascii_uppercase(),
+                        b.to_ascii_lowercase(),
+                        c.to_ascii_lowercase(),
+                        d.to_ascii_lowercase(),
+                    ];
                 }
                 _ => break,
             }
-        }
-
-        Some(Lang { language, region })
-    }
-
-    /// Build from a language code of two or three ASCII letters and an
-    /// optional region of two, in any case. Returns `None` for any other
-    /// shape.
-    #[cfg(any(feature = "koine03", feature = "koine05"))]
-    pub(crate) fn from_parts(language: &str, region: Option<&str>) -> Option<Lang> {
-        let language_bytes = language.as_bytes();
-
-        if !(2..=3).contains(&language_bytes.len())
-            || !language_bytes.iter().all(u8::is_ascii_alphabetic)
-        {
-            return None;
-        }
-
-        let mut lang = Lang {
-            language: [0; 3],
-            region: [0; 2],
-        };
-
-        for (to, from) in lang.language.iter_mut().zip(language_bytes) {
-            *to = from.to_ascii_lowercase();
-        }
-
-        if let Some(region) = region {
-            let &[a, b] = region.as_bytes() else {
-                return None;
-            };
-
-            if !a.is_ascii_alphabetic() || !b.is_ascii_alphabetic() {
-                return None;
-            }
-
-            lang.region = [a.to_ascii_uppercase(), b.to_ascii_uppercase()];
         }
 
         Some(lang)
@@ -167,37 +186,42 @@ impl Lang {
 
     /// The language subtag, such as `"sv"`.
     pub fn language(&self) -> &str {
-        ascii(match &self.language {
-            [language @ .., 0] => language,
-            language => language,
-        })
+        ascii(&self.language).unwrap_or_default()
     }
 
-    /// The region subtag, such as `Some("SE")`.
+    /// The script subtag, such as `Some("Hant")`.
+    pub fn script(&self) -> Option<&str> {
+        ascii(&self.script)
+    }
+
+    /// The region subtag, such as `Some("SE")` or `Some("419")`.
     pub fn region(&self) -> Option<&str> {
-        match &self.region {
-            [0, _] => None,
-            region => Some(ascii(region)),
-        }
+        ascii(&self.region)
     }
 
-    /// The language without its region, such as `sv` for `sv-SE`.
+    /// The language alone, such as `sv` for `sv-SE`.
     pub fn primary(&self) -> Lang {
         Lang {
             language: self.language,
-            region: [0; 2],
+            script: [0; 4],
+            region: [0; 3],
         }
     }
 }
 
-fn ascii(bytes: &[u8]) -> &str {
-    // Only ASCII letters are ever stored.
-    core::str::from_utf8(bytes).unwrap_or_default()
+/// A subtag without its padding, or `None` if it is all padding.
+fn ascii(bytes: &[u8]) -> Option<&str> {
+    let text = core::str::from_utf8(bytes).ok()?.trim_end_matches('\0');
+    (!text.is_empty()).then_some(text)
 }
 
 impl fmt::Display for Lang {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.language())?;
+
+        if let Some(script) = self.script() {
+            write!(f, "-{script}")?;
+        }
 
         if let Some(region) = self.region() {
             write!(f, "-{region}")?;
@@ -216,10 +240,10 @@ impl fmt::Debug for Lang {
 /// Parses as [`Lang::parse`] does.
 ///
 /// ```
-/// use phrasebook_core::Lang;
+/// use phrasebook_core::{Lang, lang};
 ///
-/// let lang: Lang = "sv-se".parse()?;
-/// assert_eq!(lang, Lang::new("sv-SE"));
+/// let sv_se: Lang = "sv-se".parse()?;
+/// assert_eq!(sv_se, lang!("sv-SE"));
 /// assert!("?".parse::<Lang>().is_err());
 /// # Ok::<_, phrasebook_core::ParseLangError>(())
 /// ```
@@ -253,46 +277,96 @@ mod tests {
 
     #[test]
     fn new_and_display() {
-        assert_eq!(Lang::EN_US.to_string(), "en-US");
-        assert_eq!(Lang::new("fil").to_string(), "fil");
-        assert_eq!(Lang::new("fil-PH").language(), "fil");
-        assert_eq!(Lang::new("sv").region(), None);
-        assert_eq!(format!("{:?}", Lang::new("sv-SE")), "sv-SE");
+        assert_eq!(Lang::EN_US, lang!("en-US"));
+
+        for tag in [
+            "sv",
+            "fil",
+            "en-US",
+            "fil-PH",
+            "zh-Hant",
+            "zh-Hant-TW",
+            "es-419",
+            "sr-Latn-419",
+        ] {
+            let lang = Lang::new(tag).unwrap();
+            assert_eq!(lang.to_string(), tag);
+            assert_eq!(format!("{lang:?}"), tag);
+            assert_eq!(Lang::parse(tag), Some(lang));
+        }
+    }
+
+    #[test]
+    fn parts() {
+        let lang = lang!("zh-Hant-TW");
+        assert_eq!(lang.language(), "zh");
+        assert_eq!(lang.script(), Some("Hant"));
+        assert_eq!(lang.region(), Some("TW"));
+        assert_eq!(lang.primary(), lang!("zh"));
+
+        let lang = lang!("fil");
+        assert_eq!(lang.language(), "fil");
+        assert_eq!(lang.script(), None);
+        assert_eq!(lang.region(), None);
+        assert_eq!(lang.primary(), lang);
     }
 
     #[test]
     fn new_rejects_other_shapes() {
         for tag in [
-            "", "s", "sv-se", "abcd", "SV", "s1", "sv-", "sv-S", "sv-SEE", "abcd-SE", "s-SE",
-            "sv_SE", "-SE", "sv-SE-SE", "sv\0", "sv-S1",
+            "",
+            "s",
+            "sv-se",
+            "abcd",
+            "SV",
+            "s1",
+            "sv-",
+            "sv-S",
+            "sv-SEE",
+            "abcd-SE",
+            "s-SE",
+            "sv_SE",
+            "-SE",
+            "sv-SE-SE",
+            "sv\0",
+            "sv-S1",
+            "zh-hant",
+            "zh-HANT",
+            "zh-Han",
+            "zh-Hantt",
+            "zh-TW-Hant",
+            "zh-Hant-",
+            "es-41",
+            "es-4190",
+            "es-4A9",
         ] {
-            assert!(
-                std::panic::catch_unwind(|| Lang::new(tag)).is_err(),
-                "{tag}"
-            );
+            assert_eq!(Lang::new(tag), None, "{tag}");
         }
     }
 
     #[test]
     fn parse() {
-        assert_eq!(Lang::parse("en"), Some(Lang::new("en")));
-        assert_eq!(Lang::parse("EN-us"), Some(Lang::EN_US));
-        assert_eq!(Lang::parse("en_US"), Some(Lang::EN_US));
-        assert_eq!(Lang::parse("zh-Hant-TW"), Some(Lang::new("zh-TW")));
-        assert_eq!(Lang::parse("zh-Hant"), Some(Lang::new("zh")));
-        assert_eq!(Lang::parse("de-CH-1996"), Some(Lang::new("de-CH")));
-        assert_eq!(Lang::parse("en-u-ca-gregory"), Some(Lang::new("en")));
-        assert_eq!(Lang::parse("es-419"), Some(Lang::new("es")));
-        assert_eq!(Lang::parse(""), None);
-        assert_eq!(Lang::parse("x-private"), None);
-        assert_eq!(Lang::parse("e1"), None);
-        assert_eq!(Lang::parse("engl"), None);
-    }
+        for (tag, expected) in [
+            ("en", "en"),
+            ("EN-us", "en-US"),
+            ("en_US", "en-US"),
+            ("zh-Hant-TW", "zh-Hant-TW"),
+            ("ZH_hANT_tw", "zh-Hant-TW"),
+            ("zh-hant", "zh-Hant"),
+            ("zh-cmn-Hans-CN", "zh-Hans-CN"),
+            ("zh-Hant-Hans", "zh-Hant"),
+            ("es-419", "es-419"),
+            ("de-CH-1996", "de-CH"),
+            ("de-1996", "de"),
+            ("ca-valencia", "ca"),
+            ("en-u-ca-gregory", "en"),
+            ("sr-Latn-u-nu-latn", "sr-Latn"),
+        ] {
+            assert_eq!(Lang::parse(tag).unwrap().to_string(), expected, "{tag}");
+        }
 
-    #[test]
-    fn ordering_and_primary() {
-        assert!(Lang::new("en") < Lang::new("en-US"));
-        assert_eq!(Lang::new("sv-SE").primary(), Lang::new("sv"));
-        assert_eq!(Lang::new("sv").primary(), Lang::new("sv"));
+        for tag in ["", "x-private", "e1", "engl", "*", "e\0", "\0\0"] {
+            assert_eq!(Lang::parse(tag), None, "{tag:?}");
+        }
     }
 }

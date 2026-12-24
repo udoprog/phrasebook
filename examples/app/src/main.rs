@@ -3,10 +3,10 @@
 //! library-style component falls back to its own catalog.
 
 use phrasebook::yew023::{use_phrases, use_phrases_with};
-use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, args, browser};
+use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, args, browser, lang};
 use yew::prelude::*;
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 static APP: Catalog = Catalog::new(
     "app",

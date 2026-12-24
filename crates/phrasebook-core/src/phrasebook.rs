@@ -10,6 +10,7 @@ use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
 use fluent_syntax::ast;
 use unic_langid::LanguageIdentifier;
 
+use crate::negotiate::closeness;
 use crate::syntax::walk;
 use crate::{Args, Catalog, Lang, Phrases, Source};
 
@@ -33,10 +34,10 @@ type Selectors = Rc<[Box<str>]>;
 /// owned, for a language declared at runtime.
 ///
 /// ```
-/// use phrasebook_core::{Lang, Language};
+/// use phrasebook_core::{Language, lang};
 ///
-/// let language = Language::new(Lang::new("sv-SE"), "Svenska");
-/// assert_eq!(language.lang(), Lang::new("sv-SE"));
+/// let language = Language::new(lang!("sv-SE"), "Svenska");
+/// assert_eq!(language.lang(), lang!("sv-SE"));
 /// assert_eq!(language.name(), "Svenska");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -76,9 +77,9 @@ impl Language {
 /// # Examples
 ///
 /// ```
-/// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
+/// use phrasebook_core::{Catalog, Lang, Phrasebook, Source, lang};
 ///
-/// const SV_SE: Lang = Lang::new("sv-SE");
+/// const SV_SE: Lang = lang!("sv-SE");
 ///
 /// static APP: Catalog = Catalog::new("app", &[
 ///     Source::new(Lang::EN_US, "hello = Hello\nbye = Bye"),
@@ -168,41 +169,43 @@ impl Phrasebook {
     /// preferred first, such as `navigator.languages`.
     ///
     /// Each tag is parsed leniently ([`Lang::parse`]) and, in order, matched
-    /// exactly, then against the first declared language with the same
-    /// language subtag. Without any match, the fallback.
+    /// exactly, then against the closest declared language with the same
+    /// language subtag: one in the same script before one in the same region,
+    /// and the first declared among equals. Without any match, the fallback.
+    ///
+    /// Which language counts as the closest may be refined in minor releases.
     ///
     /// ```
-    /// use phrasebook_core::{Lang, Phrasebook};
+    /// use phrasebook_core::{Lang, Phrasebook, lang};
     ///
     /// let book = Phrasebook::builder()
     ///     .language(Lang::EN_US, "English")
-    ///     .language(Lang::new("sv-SE"), "Svenska")
+    ///     .language(lang!("zh-Hans"), "简体中文")
+    ///     .language(lang!("zh-Hant"), "繁體中文")
     ///     .build();
     ///
-    /// assert_eq!(book.negotiate(["sv"]), Lang::new("sv-SE"));
-    /// assert_eq!(book.negotiate(["en-GB", "sv-SE"]), Lang::EN_US);
-    /// assert_eq!(book.negotiate(["de", "sv-SE"]), Lang::new("sv-SE"));
+    /// assert_eq!(book.negotiate(["en-GB", "zh-TW"]), Lang::EN_US);
+    /// assert_eq!(book.negotiate(["de", "zh-TW"]), lang!("zh-Hant"));
     /// assert_eq!(book.negotiate(["de"]), Lang::EN_US);
     /// ```
     pub fn negotiate<'a>(&self, preferred: impl IntoIterator<Item = &'a str>) -> Lang {
-        for tag in preferred {
-            let Some(wanted) = Lang::parse(tag) else {
-                continue;
-            };
-
+        for wanted in preferred.into_iter().filter_map(Lang::parse) {
             if self.supports(wanted) {
                 return wanted;
             }
 
-            let primary = wanted.primary();
-
-            if let Some(language) = self
+            // Reversed, as the last of several equal keys is the greatest.
+            let closest = self
                 .inner
                 .languages
                 .iter()
-                .find(|l| l.lang.primary() == primary)
-            {
-                return language.lang;
+                .rev()
+                .map(Language::lang)
+                .filter(|lang| lang.primary() == wanted.primary())
+                .max_by_key(|&lang| closeness(wanted, lang));
+
+            if let Some(lang) = closest {
+                return lang;
             }
         }
 
@@ -249,6 +252,7 @@ impl fmt::Debug for Phrasebook {
 }
 
 /// Declares a [`Phrasebook`]'s languages and catalogs.
+#[derive(Debug)]
 #[must_use = "a builder does nothing until built"]
 pub struct Builder {
     languages: Vec<Language>,
@@ -277,10 +281,10 @@ impl Builder {
     /// from a table of its own.
     ///
     /// ```
-    /// use phrasebook_core::{Lang, Phrasebook};
+    /// use phrasebook_core::{Lang, Phrasebook, lang};
     ///
     /// const LANGUAGES: &[(Lang, &str)] = &[
-    ///     (Lang::new("sv-SE"), "Svenska"),
+    ///     (lang!("sv-SE"), "Svenska"),
     ///     (Lang::EN_US, "English"),
     /// ];
     ///
@@ -289,7 +293,7 @@ impl Builder {
     ///     .build();
     ///
     /// assert_eq!(book.languages().len(), 2);
-    /// assert_eq!(book.fallback(), Lang::new("sv-SE"));
+    /// assert_eq!(book.fallback(), lang!("sv-SE"));
     /// ```
     pub fn languages(self, languages: impl IntoIterator<Item = (Lang, &'static str)>) -> Self {
         languages
@@ -342,24 +346,7 @@ impl Builder {
     }
 
     /// Build the phrasebook. Nothing is parsed yet.
-    ///
-    /// With the `koine03` or `koine05` feature, a declared language koine does
-    /// not know (see `is_known` in the feature's module) is logged as a
-    /// warning, once also when both are on.
     pub fn build(self) -> Phrasebook {
-        #[cfg(any(feature = "koine03", feature = "koine05"))]
-        for language in &self.languages {
-            let known = true;
-            #[cfg(feature = "koine03")]
-            let known = known && crate::koine03::is_known(language.lang);
-            #[cfg(feature = "koine05")]
-            let known = known && crate::koine05::is_known(language.lang);
-
-            if !known {
-                tracing::warn!(lang = %language.lang, "phrasebook: koine does not know the declared language");
-            }
-        }
-
         let fallback = self
             .fallback
             .or_else(|| self.languages.first().map(|l| l.lang))

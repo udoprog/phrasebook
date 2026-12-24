@@ -1,9 +1,9 @@
 //! Checks of a catalog, for an app's or a library's tests.
 //!
 //! ```
-//! use phrasebook::{Catalog, Lang, Source, check};
+//! use phrasebook::{Catalog, Lang, Source, check, lang};
 //!
-//! const SV_SE: Lang = Lang::new("sv-SE");
+//! const SV_SE: Lang = lang!("sv-SE");
 //!
 //! static L10N: Catalog = Catalog::new("app", &[
 //!     Source::new(Lang::EN_US, "hello = Hello\nitems = { $count ->\n    [one] One item\n   *[other] { $count } items\n}\n"),
@@ -36,18 +36,18 @@
 //! plus [`coverage`] if it collects the ids its code asks for:
 //!
 //! ```
-//! use phrasebook::{Catalog, Lang, Phrasebook, Source, check};
+//! use phrasebook::{Catalog, Lang, Phrasebook, Source, check, lang};
 //!
 //! # static LIB: Catalog = Catalog::new("lib", &[Source::new(Lang::EN_US, "lib-ok = OK\n")]).with_prefix("lib-");
 //! static L10N: Catalog = Catalog::new("app", &[
 //!     Source::new(Lang::EN_US, "title = App\n"),
-//!     Source::new(Lang::new("sv-SE"), "title = App\nlib-ok = Okej\n"),
+//!     Source::new(lang!("sv-SE"), "title = App\nlib-ok = Okej\n"),
 //! ]);
 //!
 //! fn phrasebook() -> Phrasebook {
 //!     Phrasebook::builder()
 //!         .language(Lang::EN_US, "English")
-//!         .language(Lang::new("sv-SE"), "Svenska")
+//!         .language(lang!("sv-SE"), "Svenska")
 //!         .catalog(&L10N)
 //!         .catalog(&LIB)
 //!         .build()
@@ -428,9 +428,9 @@ fn find_attribute<'a>(
 /// to. Terms are a translation's own business and are not compared.
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Source, check};
+/// use phrasebook::{Catalog, Lang, Source, check, lang};
 ///
-/// const SV_SE: Lang = Lang::new("sv-SE");
+/// const SV_SE: Lang = lang!("sv-SE");
 ///
 /// static APP: Catalog = Catalog::new("app", &[
 ///     Source::new(Lang::EN_US, "hi = Hello { $name }\nbye = Bye\n"),
@@ -456,9 +456,9 @@ pub fn parity(catalog: &Catalog, lang: Lang) -> Result<(), Problems> {
 /// required in the catalog.
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Source, check};
+/// use phrasebook::{Catalog, Lang, Source, check, lang};
 ///
-/// const SV_SE: Lang = Lang::new("sv-SE");
+/// const SV_SE: Lang = lang!("sv-SE");
 ///
 /// static LIB: Catalog = Catalog::new("lib", &[
 ///     Source::new(Lang::EN_US, "lib-sign-in = Sign in\nlib-sign-out = Sign out\n"),
@@ -604,9 +604,9 @@ fn differences(translation: &Scope<'_>, originals: &[Scope<'_>], id: &str) -> Ve
 /// hides a message, is reported.
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Source, check};
+/// use phrasebook::{Catalog, Lang, Source, check, lang};
 ///
-/// const SV_SE: Lang = Lang::new("sv-SE");
+/// const SV_SE: Lang = lang!("sv-SE");
 ///
 /// static LIB: Catalog = Catalog::new("lib", &[
 ///     Source::new(Lang::EN_US, "lib-sign-in = Sign in\n"),
@@ -642,11 +642,11 @@ pub fn all(catalog: &Catalog, libraries: &[&Catalog]) -> Result<(), Problems> {
 /// For a library's ids, which an app's own checks of coverage exempt.
 ///
 /// ```
-/// use phrasebook::{Catalog, Lang, Source, check};
+/// use phrasebook::{Catalog, Lang, Source, check, lang};
 ///
 /// static LIB: Catalog = Catalog::new("lib", &[
 ///     Source::new(Lang::EN_US, "a = A\nb = B\n"),
-///     Source::new(Lang::new("sv-SE"), "b = B\nc = C\n"),
+///     Source::new(lang!("sv-SE"), "b = B\nc = C\n"),
 /// ]);
 ///
 /// assert_eq!(check::all_ids(&LIB), ["a", "b", "c"]);

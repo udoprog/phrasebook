@@ -34,15 +34,14 @@
 //!
 //! | Feature | Module | What it provides |
 //! |---|---|---|
-//! | *(none)* | | [`Lang`], [`Catalog`] and [`Source`] |
+//! | *(none)* | | [`Lang`], [`lang!`], [`Catalog`] and [`Source`] |
 //! | `std` (default) | [`check`] | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`], [`args!`], and the [`check`] test helpers |
 //! | `alloc` | | nothing yet; enabled by `std` |
 //! | `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, and numbers formatted in the handle's language |
 //! | `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `ImplicitClone` and `IntoPropValue` impls, and the [`or_default`] and [`or_catalog`] helpers for components rendered without a provided handle |
 //! | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 //! | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
-//! | `koine03` | [`koine03`] | conversions between [`Lang`] and koine 0.3's `Language`, `Country` and `Locale`, koine's English names of languages (`koine03::name`), and a warning for declared languages koine does not know |
-//! | `koine05` | [`koine05`] | the same for koine 0.5, whose `Locale` may have a script; one that does fails to convert to a [`Lang`] |
+//! | `koine05` | [`koine05`] | conversions between [`Lang`] and koine 0.5's `Language`, `Script`, `Country` and `Locale`, whether koine knows a language, and its English name |
 //!
 //! Fluent and unic-langid are used underneath but appear nowhere in the
 //! API, so upgrading them is never a breaking change. A dependency that is
@@ -51,9 +50,9 @@
 //!
 //! `yew023` does not enable `browser`; an app in the browser enables both.
 //!
-//! `std`, `browser`, `yew023`, `koine03` and `koine05` turn on phrasebook-core's
-//! features of the same names. The [`yew023`] module is phrasebook-core's as it
-//! is, so a library's components and an app's use the same hooks.
+//! `std`, `browser` and `yew023` turn on phrasebook-core's features of the same
+//! names. The [`yew023`] module is phrasebook-core's as it is, so a library's
+//! components and an app's use the same hooks.
 //!
 //! <br>
 //!
@@ -61,9 +60,9 @@
 //!
 //! ```rust
 //! # #[cfg(feature = "std")] {
-//! use phrasebook::{Catalog, Lang, Phrasebook, Source, args};
+//! use phrasebook::{Catalog, Lang, Phrasebook, Source, args, lang};
 //!
-//! const SV_SE: Lang = Lang::new("sv-SE");
+//! const SV_SE: Lang = lang!("sv-SE");
 //!
 //! static APP: Catalog = Catalog::new("app", &[
 //!     Source::new(Lang::EN_US, "
@@ -197,9 +196,9 @@
 //! [`docs/design.md`]: https://github.com/udoprog/phrasebook/blob/main/docs/design.md
 //! [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 //! [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
-//! [`koine03`]: crate::koine03
 //! [`koine05`]: crate::koine05
 //! [`Lang`]: crate::Lang
+//! [`lang!`]: crate::lang!
 //! [`or_catalog`]: crate::yew023::or_catalog
 //! [`or_default`]: crate::yew023::or_default
 //! [`Phrasebook`]: crate::Phrasebook
@@ -234,10 +233,6 @@ mod syntax;
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "browser")))]
 pub mod browser;
 
-#[cfg(feature = "koine03")]
-#[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine03")))]
-pub mod koine03;
-
 #[cfg(feature = "koine05")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "koine05")))]
 pub mod koine05;
@@ -264,7 +259,7 @@ pub mod sockel026;
 #[doc(inline)]
 pub use phrasebook_core::{Args, Around, Builder, Language, Phrasebook, Phrases, Value, args};
 #[doc(inline)]
-pub use phrasebook_core::{Catalog, Lang, ParseLangError, Source};
+pub use phrasebook_core::{Catalog, Lang, ParseLangError, Source, lang};
 
 #[cfg(all(test, feature = "std"))]
 mod tests;

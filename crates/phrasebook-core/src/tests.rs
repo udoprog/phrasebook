@@ -4,10 +4,13 @@ use std::sync::{Arc, Once};
 
 use tracing::{Event, Level, Metadata, Subscriber, span};
 
-use crate::{Args, Catalog, Lang, Phrasebook, Phrases, Source, Value, args};
+use crate::{
+    Args, Around, Catalog, Lang, Language, ParseLangError, Phrasebook, Phrases, Source, Value,
+    args, lang,
+};
 
-const SV_SE: Lang = Lang::new("sv-SE");
-const DE_DE: Lang = Lang::new("de-DE");
+const SV_SE: Lang = lang!("sv-SE");
+const DE_DE: Lang = lang!("de-DE");
 
 static APP: Catalog = Catalog::new(
     "app",
@@ -76,11 +79,13 @@ fn book() -> Phrasebook {
 
 /// Counts events at a chosen level logged on the current thread.
 #[derive(Clone, Default)]
-struct Counter(Arc<AtomicUsize>);
+struct Counter {
+    count: Arc<AtomicUsize>,
+}
 
 impl Counter {
     fn count(&self) -> usize {
-        self.0.load(Ordering::SeqCst)
+        self.count.load(Ordering::SeqCst)
     }
 }
 
@@ -131,18 +136,20 @@ fn init_tracing() {
 fn count_events<T>(level: Level, counter: &Counter, f: impl FnOnce() -> T) -> T {
     init_tracing();
 
-    struct Reset(Option<(Level, Arc<AtomicUsize>)>);
+    struct Reset {
+        prev: Option<(Level, Arc<AtomicUsize>)>,
+    }
 
     impl Drop for Reset {
         fn drop(&mut self) {
             ACTIVE.with(|active| {
-                *active.borrow_mut() = self.0.take();
+                *active.borrow_mut() = self.prev.take();
             });
         }
     }
 
-    let prev = ACTIVE.with(|active| active.borrow_mut().replace((level, counter.0.clone())));
-    let _reset = Reset(prev);
+    let prev = ACTIVE.with(|active| active.borrow_mut().replace((level, counter.count.clone())));
+    let _reset = Reset { prev };
     f()
 }
 
@@ -666,17 +673,17 @@ fn msg_around() {
 
         // A value given for the argument is ignored; later uses are dropped.
         let around = phrases.msg_around("twice", &Args::new().with("user", "Ada"), "user");
-        assert_eq!(around.before, "");
-        assert_eq!(around.after.as_deref(), Some(" and  again"), "{isolating}");
+        assert_eq!(around.before(), "");
+        assert_eq!(around.after(), Some(" and  again"), "{isolating}");
 
         let around = phrases.msg_around("last", &Args::new(), "user");
-        assert_eq!(around.before, "Hello ");
-        assert_eq!(around.after.as_deref(), Some(""));
+        assert_eq!(around.before(), "Hello ");
+        assert_eq!(around.after(), Some(""));
 
         // A missing message is its id, without the argument.
         let around = phrases.msg_around("missing", &Args::new(), "user");
-        assert_eq!(around.before, "missing");
-        assert_eq!(around.after, None);
+        assert_eq!(around.before(), "missing");
+        assert_eq!(around.after(), None);
     }
 }
 
@@ -767,30 +774,111 @@ fn has_catalog() {
     assert!(!book.has_catalog(&LIB));
 }
 
-// Once per language, also with both features on.
-#[cfg(any(feature = "koine03", feature = "koine05"))]
 #[test]
-fn koine_warns_about_unknown_languages() {
-    let warnings = Counter::default();
+fn negotiates_scripts() {
+    let book = |tags: &[Lang]| {
+        Phrasebook::builder()
+            .languages(tags.iter().map(|&lang| (lang, "")))
+            .build()
+    };
 
-    with_warnings(&warnings, || {
-        let _ = Phrasebook::builder()
-            .language(Lang::EN_US, "English")
-            .language(Lang::new("sv"), "Svenska")
-            .language(Lang::new("fil-PH"), "Filipino")
-            .build();
-    });
+    let scripts = book(&[Lang::EN_US, lang!("zh-Hans"), lang!("zh-Hant")]);
 
-    assert_eq!(warnings.count(), 0);
+    for (wanted, expected) in [
+        ("zh", lang!("zh-Hans")),
+        ("zh-CN", lang!("zh-Hans")),
+        ("zh-TW", lang!("zh-Hant")),
+        ("zh-HK", lang!("zh-Hant")),
+        ("zh-Hant-HK", lang!("zh-Hant")),
+        ("zh-Hans-HK", lang!("zh-Hans")),
+    ] {
+        assert_eq!(scripts.negotiate([wanted]), expected, "{wanted}");
+    }
 
-    with_warnings(&warnings, || {
-        let _ = Phrasebook::builder()
-            .language(Lang::EN_US, "English")
-            .language(Lang::new("xx"), "Unknown")
-            .language(Lang::new("sv-JP"), "Svenska")
-            .language(Lang::new("en-ZZ"), "English")
-            .build();
-    });
+    // Declared by region, asked for by script.
+    let regions = book(&[lang!("zh-CN"), lang!("zh-TW")]);
+    assert_eq!(regions.negotiate(["zh-Hant-TW"]), lang!("zh-TW"));
+    assert_eq!(regions.negotiate(["zh-Hant"]), lang!("zh-TW"));
+    assert_eq!(regions.negotiate(["zh-Hans-SG"]), lang!("zh-CN"));
 
-    assert_eq!(warnings.count(), 3);
+    // Another script of the language still comes before another language.
+    let simplified = book(&[Lang::EN_US, lang!("zh-Hans")]);
+    assert_eq!(simplified.negotiate(["zh-TW", "en"]), lang!("zh-Hans"));
+
+    let serbian = book(&[lang!("sr-Latn"), lang!("sr")]);
+    assert_eq!(serbian.negotiate(["sr-RS"]), lang!("sr"));
+    assert_eq!(serbian.negotiate(["sr-Latn-RS"]), lang!("sr-Latn"));
+}
+
+#[test]
+fn negotiates_regions() {
+    let book = Phrasebook::builder()
+        .language(lang!("es-ES"), "Español")
+        .language(lang!("es-419"), "Español (Latinoamérica)")
+        .language(lang!("en-US"), "English")
+        .language(lang!("en-GB"), "English (UK)")
+        .build();
+
+    for (wanted, expected) in [
+        ("es", lang!("es-ES")),
+        ("es-MX", lang!("es-419")),
+        ("es-419", lang!("es-419")),
+        ("es-GQ", lang!("es-ES")),
+        ("en-Latn-GB", lang!("en-GB")),
+        ("en-AU", lang!("en-US")),
+    ] {
+        assert_eq!(book.negotiate([wanted]), expected, "{wanted}");
+    }
+}
+
+/// Fluent is given tags with a script or a numeric region as they are.
+#[test]
+fn plurals_with_scripts_and_areas() {
+    const MESSAGES: &str = "n = { $n ->\n    [one] one\n   *[other] other\n}\n";
+
+    static CATALOG: Catalog = Catalog::new(
+        "plurals",
+        &[
+            Source::new(lang!("es-419"), MESSAGES),
+            Source::new(lang!("zh-Hant"), MESSAGES),
+            Source::new(lang!("sr-Latn"), MESSAGES),
+        ],
+    );
+
+    let phrases = Phrases::from_catalog(&CATALOG);
+
+    for (lang, one) in [
+        (lang!("es-419"), "one"),
+        (lang!("zh-Hant"), "other"),
+        (lang!("sr-Latn"), "one"),
+    ] {
+        let phrases = phrases.with_lang(lang);
+        assert_eq!(phrases.msg("n", &args!(n = 1)), one, "{lang}");
+        assert_eq!(phrases.msg("n", &args!(n = 5)), "other", "{lang}");
+    }
+}
+
+/// What a type is follows from its private fields, so a change to those must
+/// not take these away unnoticed.
+#[test]
+fn auto_traits_and_variance() {
+    const fn send_sync<T: Send + Sync + Unpin>() {}
+    const fn send<T: Send + Unpin>() {}
+
+    const {
+        send_sync::<Lang>();
+        send_sync::<Source>();
+        send_sync::<Catalog>();
+        send_sync::<Language>();
+        send_sync::<Around>();
+        send_sync::<ParseLangError>();
+        send::<Args<'_>>();
+        send::<Value<'_>>();
+    }
+
+    fn shorten<'a>(args: Args<'static>, value: Value<'static>) -> (Args<'a>, Value<'a>) {
+        (args, value)
+    }
+
+    let _ = shorten(Args::new(), Value::from(1));
 }

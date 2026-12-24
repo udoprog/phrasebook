@@ -27,6 +27,16 @@ jobs:
     - run: cargo test --workspace --all-features --all-targets
     - run: cargo test --workspace --all-features --doc
 
+  # The oldest Rust each crate declares as its `rust-version`.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@1.88
+    - run: cargo check -p phrasebook-core --all-features
+    - uses: dtolnay/rust-toolchain@1.95
+    - run: cargo check -p phrasebook --all-features
+
   # Each feature is checked alone, because a feature that only compiles
   # alongside another breaks the apps that take it alone.
   clippy:
@@ -41,7 +51,6 @@ jobs:
     - run: cargo clippy --all-targets
     - run: cargo clippy --all-targets --no-default-features --features browser
     - run: cargo clippy --all-targets --no-default-features --features yew023
-    - run: cargo clippy --all-targets --no-default-features --features koine03
     - run: cargo clippy --all-targets --no-default-features --features koine05
     - run: cargo clippy --all-targets --no-default-features --features sockel024
     - run: cargo clippy --all-targets --no-default-features --features sockel026
@@ -51,8 +60,6 @@ jobs:
     - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features alloc
     - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features browser
     - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features yew023
-    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features koine03
-    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features koine05
 
   wasm:
     runs-on: ubuntu-latest

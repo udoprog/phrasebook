@@ -16,7 +16,9 @@ pub const PREFIX: &str = "sockel-";
 /// A [`Phrases`] as sockel's [`Translate`]: phrasebook defines neither, so it
 /// cannot implement the one for the other.
 #[derive(PartialEq)]
-struct Handle(Phrases);
+struct Handle {
+    phrases: Phrases,
+}
 
 /// `phrases` as the [`Translator`] sockel's components read from context, for
 /// an app that provides it itself rather than with [`Provide`].
@@ -24,14 +26,14 @@ struct Handle(Phrases);
 /// A message the handle lacks in every bundle is logged as missing once, and
 /// is `None`, which leaves sockel to say its English.
 pub fn translator(phrases: Phrases) -> Translator {
-    Translator::new(Handle(phrases))
+    Translator::new(Handle { phrases })
 }
 
 impl Handle {
     /// Logs the miss of `id`, once per language, as a lookup that falls back
     /// to the id does.
     fn missing(&self, id: &str) {
-        let _ = self.0.text(id);
+        let _ = self.phrases.text(id);
     }
 }
 
@@ -48,7 +50,7 @@ impl Translate for Handle {
             };
         }
 
-        let message = self.0.try_msg(id, &out);
+        let message = self.phrases.try_msg(id, &out);
 
         if message.is_none() {
             self.missing(id);
@@ -58,7 +60,7 @@ impl Translate for Handle {
     }
 
     fn text(&self, id: &str) -> Option<Rc<str>> {
-        let text = self.0.try_text(id);
+        let text = self.phrases.try_text(id);
 
         if text.is_none() {
             self.missing(id);
@@ -68,21 +70,25 @@ impl Translate for Handle {
     }
 }
 
-/// Converts sockel's sources for `catalog!`, which evaluates it in a
-/// constant, so a malformed language tag is a compile error.
+/// Converts sockel's sources for `catalog!`, or `None` if one's language tag is
+/// malformed.
 #[doc(hidden)]
-pub const fn __sources<const N: usize>(mut from: &[SockelSource]) -> [Source; N] {
-    let mut out = [Source::new(Lang::EN_US, ""); N];
+pub const fn __sources<const N: usize>(mut from: &[SockelSource]) -> Option<[Source; N]> {
+    let mut out = [const { Source::new(Lang::EN_US, "") }; N];
     let mut to: &mut [Source] = &mut out;
 
     while let (Some((first, rest)), Some((slot, more))) = (from.split_first(), to.split_first_mut())
     {
-        *slot = Source::new(Lang::new(first.lang()), first.ftl());
+        let Some(lang) = Lang::new(first.lang()) else {
+            return None;
+        };
+
+        *slot = Source::new(lang, first.ftl());
         from = rest;
         to = more;
     }
 
-    out
+    Some(out)
 }
 
 /// The ids of `ids` that none of `catalogs` define in `lang`: what an app in

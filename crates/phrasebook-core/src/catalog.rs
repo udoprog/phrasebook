@@ -3,7 +3,7 @@ use crate::Lang;
 /// One language's Fluent source, usually embedded with `include_str!`.
 ///
 /// It is parsed only when a bundle in its language is first needed.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Source {
     lang: Lang,
     ftl: &'static str,
@@ -21,7 +21,7 @@ impl Source {
     }
 
     /// The Fluent source text.
-    pub const fn ftl(&self) -> &'static str {
+    pub const fn ftl(&self) -> &str {
         self.ftl
     }
 }
@@ -29,20 +29,17 @@ impl Source {
 /// Everything one crate ships: its name, the prefix every id it defines must
 /// start with (if any), and one [`Source`] per language.
 ///
-/// The first source is the catalog's default language, which phrasebook's
-/// [`Phrases::from_catalog`] and [`Phrases::with_backstop`] fall back to.
-///
-/// [`Phrases::from_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.from_catalog
-/// [`Phrases::with_backstop`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.with_backstop
+/// The first source is the catalog's default language. Declare a catalog as a
+/// `static`, not a `const`: it is told apart from others by its address.
 ///
 /// # Examples
 ///
 /// An app's catalog:
 ///
 /// ```
-/// use phrasebook_core::{Catalog, Lang, Source};
+/// use phrasebook_core::{Catalog, Lang, Source, lang};
 ///
-/// const SV_SE: Lang = Lang::new("sv-SE");
+/// const SV_SE: Lang = lang!("sv-SE");
 ///
 /// static L10N: Catalog = Catalog::new("app", &[
 ///     Source::new(Lang::EN_US, "hello = Hello"),
@@ -64,7 +61,7 @@ impl Source {
 ///
 /// assert_eq!(L10N.prefix(), Some("watchword-"));
 /// ```
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct Catalog {
     name: &'static str,
     prefix: Option<&'static str>,
@@ -95,18 +92,18 @@ impl Catalog {
     }
 
     /// The catalog's name.
-    pub const fn name(&self) -> &'static str {
+    pub const fn name(&self) -> &str {
         self.name
     }
 
     /// The prefix its ids must have, if any.
-    pub const fn prefix(&self) -> Option<&'static str> {
+    pub const fn prefix(&self) -> Option<&str> {
         self.prefix
     }
 
     /// Its sources, the default language first.
-    pub const fn sources(&self) -> &'static [Source] {
-        self.sources
+    pub fn sources(&self) -> impl ExactSizeIterator<Item = &Source> {
+        self.sources.iter()
     }
 
     /// The catalog's default language, that of its first source.
@@ -120,7 +117,7 @@ impl Catalog {
     }
 
     /// The source for `lang`, the first if there are several.
-    pub fn source(&self, lang: Lang) -> Option<&'static Source> {
+    pub fn source(&self, lang: Lang) -> Option<&Source> {
         self.sources.iter().find(|s| s.lang == lang)
     }
 }

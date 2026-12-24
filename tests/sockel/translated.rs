@@ -2,10 +2,10 @@ use super::glue::{self, Provide, missing, translator};
 use super::ui;
 use super::ui::l10n::Args;
 use super::ui::{Pager, SaveBar};
-use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, check};
+use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, check, lang};
 use yew::prelude::*;
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 static SOCKEL: Catalog = glue::catalog!(ui::l10n::SOURCES);
 
@@ -168,7 +168,7 @@ fn missing_lists_what_a_language_lacks() {
     let ids = ui::l10n::ids();
     assert!(missing(SV_SE, ids, &[&APP, &SOCKEL]).is_empty());
 
-    let ja = Lang::new("ja");
+    let ja = lang!("ja");
     assert_eq!(missing(ja, ids, &[&APP, &SOCKEL]), ids);
     assert_eq!(missing(Lang::EN_US, ids, &[]), ids);
 }

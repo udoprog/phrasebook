@@ -8,13 +8,13 @@ extern crate yew023 as yew;
 use phrasebook_core::yew023::{
     PhrasesContext, html_around, or_catalog, or_default, use_phrases, use_phrases_with,
 };
-use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Phrases, Source};
+use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Phrases, Source, lang};
 use yew::LocalServerRenderer;
 use yew::html::{ImplicitClone, IntoPropValue};
 use yew::prelude::*;
 use yew::virtual_dom::AttrValue;
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 static APP: Catalog = Catalog::new(
     "app",

@@ -18,11 +18,11 @@
 //! ```
 //! # extern crate yew023 as yew;
 //! # use sockel026_ui as sockel;
-//! use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source};
+//! use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, lang};
 //! use phrasebook::sockel026::Provide;
 //! use yew::prelude::*;
 //!
-//! const SV_SE: Lang = Lang::new("sv-SE");
+//! const SV_SE: Lang = lang!("sv-SE");
 //!
 //! static APP: Catalog = Catalog::new("app", &[
 //!     Source::new(Lang::EN_US, "title = Hello\n"),
@@ -56,10 +56,10 @@
 //!
 //! ```
 //! # use sockel026_ui as sockel;
-//! use phrasebook::{Catalog, Lang, Source};
+//! use phrasebook::{Catalog, Lang, Source, lang};
 //! use phrasebook::sockel026::missing;
 //!
-//! const JA: Lang = Lang::new("ja");
+//! const JA: Lang = lang!("ja");
 //!
 //! static APP: Catalog = Catalog::new("app", &[
 //!     Source::new(JA, "sockel-pager-next = 次へ\n"),
@@ -72,7 +72,7 @@
 //! assert!(!missing.contains(&"sockel-pager-next"));
 //! assert!(missing.contains(&"sockel-pager-previous"));
 //!
-//! assert!(phrasebook::sockel026::missing(Lang::new("sv-SE"), ids, &[&SOCKEL]).is_empty());
+//! assert!(phrasebook::sockel026::missing(lang!("sv-SE"), ids, &[&SOCKEL]).is_empty());
 //! ```
 //!
 //! [`Catalog`]: crate::Catalog
@@ -111,7 +111,11 @@ pub use crate::__sockel026_catalog as catalog;
 macro_rules! __sockel026_catalog {
     ($sources:expr) => {{
         const SOURCES: &[$crate::sockel026::SockelSource] = $sources;
-        const CONVERTED: [$crate::Source; SOURCES.len()] = $crate::sockel026::__sources(SOURCES);
+        const CONVERTED: [$crate::Source; SOURCES.len()] =
+            match $crate::sockel026::__sources(SOURCES) {
+                ::core::option::Option::Some(sources) => sources,
+                ::core::option::Option::None => ::core::panic!("malformed language tag"),
+            };
         $crate::Catalog::new("sockel", &CONVERTED).with_prefix($crate::sockel026::PREFIX)
     }};
 }

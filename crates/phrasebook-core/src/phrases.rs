@@ -148,7 +148,8 @@ impl Phrases {
     }
 
     /// The same handle, consulting `catalog` when every bundle in the chain
-    /// lacks a message (see [Lookup](Phrases#lookup)).
+    /// lacks a message (see [Lookup](Phrases#lookup)). It replaces the
+    /// backstop the handle has, if any.
     ///
     /// A library component uses this on the handle its app provides, so its
     /// own messages render even when the app did not add its catalog, or
@@ -313,9 +314,9 @@ impl Phrases {
     /// left out.
     ///
     /// ```
-    /// use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Source, args};
+    /// use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Source, args, lang};
     ///
-    /// const SV_SE: Lang = Lang::new("sv-SE");
+    /// const SV_SE: Lang = lang!("sv-SE");
     ///
     /// static APP: Catalog = Catalog::new("app", &[
     ///     Source::new(Lang::EN_US, "removed = Removed { $user } from { $team }\nempty = Nobody here\n"),
@@ -329,13 +330,13 @@ impl Phrases {
     ///     .build();
     ///
     /// let around = book.phrases(SV_SE).msg_around("removed", &args!(team = "Röd"), "user");
-    /// assert_eq!(around.before, "");
-    /// assert_eq!(around.after.as_deref(), Some(" togs bort från Röd"));
+    /// assert_eq!(around.before(), "");
+    /// assert_eq!(around.after(), Some(" togs bort från Röd"));
     ///
     /// // A message without the argument.
     /// let around = book.phrases(Lang::EN_US).msg_around("empty", &Args::new(), "user");
-    /// assert_eq!(around.before, "Nobody here");
-    /// assert_eq!(around.after, None);
+    /// assert_eq!(around.before(), "Nobody here");
+    /// assert_eq!(around.after(), None);
     /// ```
     pub fn msg_around(&self, id: &str, args: &Args<'_>, name: &str) -> Around {
         // A private use character, which no message contains.
@@ -397,13 +398,22 @@ impl Phrases {
 /// A message split where the translation places an argument, from
 /// [`Phrases::msg_around`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 pub struct Around {
+    before: String,
+    after: Option<String>,
+}
+
+impl Around {
     /// The text before the argument, or the whole message if it does not
     /// use the argument.
-    pub before: String,
-    /// The text after the argument; `None` if the message does not use it.
-    pub after: Option<String>,
+    pub fn before(&self) -> &str {
+        &self.before
+    }
+
+    /// The text after the argument, or `None` if the message does not use it.
+    pub fn after(&self) -> Option<&str> {
+        self.after.as_deref()
+    }
 }
 
 /// Equal when they share a phrasebook (by pointer), a language and a

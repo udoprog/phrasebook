@@ -5,9 +5,9 @@
 //! cargo run --example tour
 //! ```
 
-use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, args, check};
+use phrasebook::{Catalog, Lang, Phrasebook, Phrases, Source, args, check, lang};
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 /// A library's catalog: every id under its prefix, English only.
 mod auth {

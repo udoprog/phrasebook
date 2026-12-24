@@ -2,10 +2,10 @@
 
 #![cfg(all(target_arch = "wasm32", feature = "browser"))]
 
-use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source, args};
+use phrasebook_core::{Catalog, Lang, Phrasebook, Phrases, Source, args, lang};
 use wasm_bindgen_test::wasm_bindgen_test;
 
-const SV_SE: Lang = Lang::new("sv-SE");
+const SV_SE: Lang = lang!("sv-SE");
 
 const MESSAGES: &str = r#"
 plain = { $n }

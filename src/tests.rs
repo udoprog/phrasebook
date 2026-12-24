@@ -1,7 +1,7 @@
-use crate::{Catalog, Lang, Phrasebook, Source, check};
+use crate::{Catalog, Lang, Phrasebook, Source, check, lang};
 
-const SV_SE: Lang = Lang::new("sv-SE");
-const DE_DE: Lang = Lang::new("de-DE");
+const SV_SE: Lang = lang!("sv-SE");
+const DE_DE: Lang = lang!("de-DE");
 
 static APP: Catalog = Catalog::new(
     "app",
@@ -98,7 +98,7 @@ fn check_catalog() {
 #[test]
 fn check_parity_and_ids() {
     assert_eq!(check::ids(&APP, SV_SE), ["hello", "greeting", "items"]);
-    assert!(check::ids(&APP, Lang::new("fr")).is_empty());
+    assert!(check::ids(&APP, lang!("fr")).is_empty());
 
     let problems = check::parity(&APP, SV_SE).unwrap_err();
     let messages = problems.iter().map(|p| p.message()).collect::<Vec<_>>();
@@ -141,7 +141,7 @@ fn check_parity_and_ids() {
         "extra sv-SE: `b` is not defined in en-US"
     );
 
-    assert!(check::parity(&LIB, Lang::new("fr")).is_err());
+    assert!(check::parity(&LIB, lang!("fr")).is_err());
 }
 
 #[test]
@@ -520,7 +520,7 @@ app sv-SE: `items` is defined but never asked for"
     let all = check::ids(&APP, SV_SE);
     check::coverage(&APP, SV_SE, all.iter().map(String::as_str), &[]).unwrap();
 
-    let problems = check::coverage(&APP, Lang::new("fr"), [], &[]).unwrap_err();
+    let problems = check::coverage(&APP, lang!("fr"), [], &[]).unwrap_err();
     assert_eq!(problems.to_string(), "app fr: no source for this language");
 
     check::defines(&APP, SV_SE, ["hello", "lib-sign-in"], &[&LIB]).unwrap();
@@ -529,46 +529,6 @@ app sv-SE: `items` is defined but never asked for"
         problems.to_string(),
         "app sv-SE: `lib-sign-in` is asked for but not defined"
     );
-}
-
-#[cfg(feature = "koine03")]
-#[test]
-fn koine03_names() {
-    koine_names(crate::koine03::name);
-}
-
-#[cfg(feature = "koine05")]
-#[test]
-fn koine05_names() {
-    koine_names(crate::koine05::name);
-}
-
-#[cfg(any(feature = "koine03", feature = "koine05"))]
-fn koine_names(name: fn(Lang) -> Option<&'static str>) {
-    // An app naming its languages by koine, unknown ones by a placeholder.
-    let mut builder = Phrasebook::builder();
-
-    for lang in [SV_SE, Lang::new("fil"), Lang::new("xx-YY")] {
-        builder = builder.language(lang, name(lang).unwrap_or("?"));
-    }
-
-    let book = builder.build();
-
-    let names = book
-        .languages()
-        .iter()
-        .map(|l| (l.lang(), l.name()))
-        .collect::<Vec<_>>();
-
-    assert_eq!(
-        names,
-        [
-            (SV_SE, "Swedish"),
-            (Lang::new("fil"), "Filipino"),
-            (Lang::new("xx-YY"), "?"),
-        ]
-    );
-    assert_eq!(book.fallback(), SV_SE);
 }
 
 #[test]

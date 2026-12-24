@@ -18,14 +18,18 @@ use crate::Lang;
 /// A bound `Intl.NumberFormat` `format` function for one language and set
 /// of options, or `None` when the browser refused them (an unknown currency,
 /// say), which leaves the number to fluent.
-struct NumberFormat(Option<Function>);
+struct NumberFormat {
+    format: Option<Function>,
+}
 
 impl Memoizable for NumberFormat {
     type Args = (FluentNumberOptions,);
     type Error = ();
 
     fn construct(lang: LanguageIdentifier, (options,): Self::Args) -> Result<Self, ()> {
-        Ok(NumberFormat(new_format(&lang.to_string(), &options)))
+        Ok(NumberFormat {
+            format: new_format(&lang.to_string(), &options),
+        })
     }
 }
 
@@ -96,8 +100,8 @@ fn set(object: &Object, key: &str, value: &JsValue) {
 
 fn format_with(intls: &IntlLangMemoizer, number: &FluentNumber) -> Option<String> {
     intls
-        .with_try_get::<NumberFormat, _, _>((number.options.clone(),), |format| {
-            let format = format.0.as_ref()?;
+        .with_try_get::<NumberFormat, _, _>((number.options.clone(),), |number_format| {
+            let format = number_format.format.as_ref()?;
             format
                 .call1(&JsValue::UNDEFINED, &JsValue::from_f64(number.value))
                 .ok()?

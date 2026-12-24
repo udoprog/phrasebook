@@ -47,6 +47,7 @@ jobs:
       with:
         components: clippy
     - run: cargo clippy --all-targets --no-default-features
+    - run: cargo clippy --all-targets --no-default-features --features alloc
     - run: cargo clippy --all-targets
     - run: cargo clippy --all-targets --no-default-features --features browser
     - run: cargo clippy --all-targets --no-default-features --features yew023
@@ -56,6 +57,7 @@ jobs:
     - run: cargo clippy --workspace --all-targets --all-features
     - run: cargo clippy -p phrasebook-core --all-targets
     - run: cargo clippy -p phrasebook-core --all-targets --no-default-features
+    - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features alloc
     - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features browser
     - run: cargo clippy -p phrasebook-core --all-targets --no-default-features --features yew023
 

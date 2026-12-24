@@ -75,6 +75,7 @@
 //! |---|---|---|
 //! | *(none)* | | [`Lang`], [`lang!`], [`Catalog`] and [`Source`] |
 //! | `std` (default) | [`check`] | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`], [`args!`], and the [`check`] test helpers |
+//! | `alloc` | | nothing yet; enabled by `std` |
 //! | `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, and numbers formatted in the handle's language |
 //! | `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and `ImplicitClone` and `IntoPropValue` impls |
 //! | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
@@ -253,6 +254,9 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
 
 // yew's macros name it `::yew`.
 #[cfg(any(feature = "sockel024", feature = "sockel026"))]

@@ -40,6 +40,7 @@ nowhere in the API, so upgrading them is never a breaking change.
 |---|---|
 | *(none)* | [`Lang`], [`lang!`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 | `std` (default) | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`] and [`args!`] |
+| `alloc` | nothing yet; enabled by `std` |
 | `browser` | numbers formatted in the handle's language, through the browser's `Intl.NumberFormat`; enables `std` |
 | `yew023` | [`yew023`], for yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and yew's `ImplicitClone` and `IntoPropValue` for these types; enables `std` |
 

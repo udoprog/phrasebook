@@ -54,6 +54,7 @@
 //! |---|---|
 //! | *(none)* | [`Lang`], [`lang!`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 //! | `std` (default) | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`] and [`args!`] |
+//! | `alloc` | nothing yet; enabled by `std` |
 //! | `browser` | numbers formatted in the handle's language, through the browser's `Intl.NumberFormat`; enables `std` |
 //! | `yew023` | [`yew023`], for yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and yew's `ImplicitClone` and `IntoPropValue` for these types; enables `std` |
 //!
@@ -106,6 +107,9 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
 
 #[cfg(all(test, not(feature = "std")))]
 extern crate std;

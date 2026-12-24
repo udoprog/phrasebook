@@ -545,6 +545,28 @@ fn library_catalog_fallback() {
 }
 
 #[test]
+fn backstop_is_kept() {
+    static BROKEN: Catalog =
+        Catalog::new("broken", &[Source::new(Lang::EN_US, "ok = OK\n= bad\n")]);
+
+    let errors = Counter::default();
+
+    count_events(Level::ERROR, &errors, || {
+        let phrases = Phrases::empty();
+
+        // Parsing it logs its syntax error, so once is parsed once, whichever
+        // of the phrasebook's handles asks.
+        for _ in 0..3 {
+            assert_eq!(&*phrases.with_backstop(&BROKEN).text("ok"), "OK");
+            let again = phrases.phrasebook().phrases(SV_SE);
+            assert_eq!(&*again.with_backstop(&BROKEN).text("ok"), "OK");
+        }
+    });
+
+    assert_eq!(errors.count(), 1);
+}
+
+#[test]
 fn empty() {
     init_tracing();
     let empty = Phrases::empty();
@@ -602,10 +624,32 @@ fn equality() {
 
     assert!(book.phrases(SV_SE) == book.phrases(SV_SE));
     assert!(book.phrases(SV_SE) != book.phrases(Lang::EN_US));
-    assert!(book.phrases(SV_SE) != other.phrases(SV_SE));
+    assert!(book.phrases(SV_SE) == other.phrases(SV_SE));
     assert!(book.phrases(SV_SE).with_lang(Lang::EN_US) == book.phrases(Lang::EN_US));
     assert!(book == book.clone());
-    assert!(book != other);
+    assert!(book == other);
+}
+
+#[test]
+fn equality_of_phrasebooks() {
+    let book = |lang| {
+        Phrasebook::builder()
+            .language(Lang::EN_US, "English")
+            .language(lang, "Other")
+            .catalog(&LIB)
+    };
+
+    // Built alike, they say the same.
+    let sv = book(SV_SE).build();
+    assert!(sv == book(SV_SE).build());
+    assert!(sv.phrases(SV_SE) == book(SV_SE).build().phrases(SV_SE));
+    assert!(sv.phrases(SV_SE) != sv.phrases(Lang::EN_US));
+
+    assert!(sv != book(lang!("de-DE")).build());
+    assert!(sv != book(SV_SE).fallback(SV_SE).build());
+    assert!(sv != book(SV_SE).catalog(&DIGITS).build());
+    assert!(sv != book(SV_SE).use_isolating(true).build());
+    assert!(sv != book(SV_SE).locale_numbers(false).build());
 }
 
 #[test]

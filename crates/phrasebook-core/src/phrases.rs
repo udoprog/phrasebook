@@ -3,10 +3,8 @@ use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::cell::RefCell;
 use core::fmt;
 use core::mem;
-use std::thread_local;
 
 use fluent_bundle::FluentValue;
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
@@ -16,7 +14,7 @@ use crate::{Args, Catalog, Lang, Language, Phrasebook};
 /// The handle components use: a [`Phrasebook`] open at one language.
 ///
 /// Cloning is cheap (an `Rc` and a few words), and two handles compare
-/// equal when they share a phrasebook, a language and a backstop, so a
+/// equal when their phrasebooks, languages and backstops are, so a
 /// component tree handed one re-renders only when the language changes.
 ///
 /// # Lookup
@@ -77,33 +75,6 @@ struct Backstop {
     book: Phrasebook,
 }
 
-thread_local! {
-    static EMPTY: Phrasebook = Phrasebook::builder().build();
-    static CATALOGS: RefCell<Vec<(usize, Phrasebook)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// The phrasebook of `catalog` alone, built once per thread: every language
-/// it has a source for, its default language as the fallback.
-fn catalog_book(catalog: &'static Catalog) -> Phrasebook {
-    let address = catalog as *const Catalog as usize;
-
-    CATALOGS.with(|books| {
-        if let Some((_, book)) = books.borrow().iter().find(|(a, _)| *a == address) {
-            return book.clone();
-        }
-
-        let mut builder = Phrasebook::builder();
-
-        for lang in catalog.languages() {
-            builder = builder.language(lang, "");
-        }
-
-        let book = builder.catalog(catalog).build();
-        books.borrow_mut().push((address, book.clone()));
-        book
-    })
-}
-
 impl Phrases {
     pub(crate) fn new(book: Phrasebook, lang: Lang) -> Phrases {
         Phrases {
@@ -113,9 +84,11 @@ impl Phrases {
         }
     }
 
-    /// A handle with no catalogs, so every lookup renders the id; shared per
-    /// thread, so every call returns an equal handle. For a component used
-    /// where nothing provides a handle.
+    /// A handle with no catalogs, so every lookup renders the id. For a
+    /// component used where nothing provides a handle.
+    ///
+    /// Every call makes a new handle, equal to the others, which logs what it
+    /// misses anew: keep it rather than calling this on every render.
     ///
     /// ```
     /// use phrasebook_core::Phrases;
@@ -125,15 +98,19 @@ impl Phrases {
     /// assert!(phrases == Phrases::empty());
     /// ```
     pub fn empty() -> Phrases {
-        let book = EMPTY.with(Phrasebook::clone);
+        let book = Phrasebook::builder().build();
         let lang = book.fallback();
         Phrases::new(book, lang)
     }
 
-    /// `catalog` alone, in its default language (that of its first source),
-    /// built once per thread per catalog: what a library renders when
-    /// nothing provides a handle. Its other languages are reachable with
-    /// [`Phrases::with_lang`]; their [`Language::name`]s are empty.
+    /// `catalog` alone, in its default language (that of its first source):
+    /// what a library renders when nothing provides a handle. Its other
+    /// languages are reachable with [`Phrases::with_lang`]; their
+    /// [`Language::name`]s are empty.
+    ///
+    /// Every call makes a new handle, equal to the others of the same catalog,
+    /// which parses the catalog anew: keep it rather than calling this on every
+    /// render.
     ///
     /// ```
     /// use phrasebook_core::{Catalog, Lang, Phrases, Source};
@@ -149,7 +126,7 @@ impl Phrases {
     /// assert!(phrases == Phrases::from_catalog(&LIB));
     /// ```
     pub fn from_catalog(catalog: &'static Catalog) -> Phrases {
-        let book = catalog_book(catalog);
+        let book = Phrasebook::from_catalog(catalog);
         let lang = book.fallback();
         Phrases::new(book, lang)
     }
@@ -161,7 +138,8 @@ impl Phrases {
     /// A library component uses this on the handle its app provides, so its
     /// own messages render even when the app did not add its catalog, or
     /// not in this language. A message found only in the backstop is not
-    /// logged as missing.
+    /// logged as missing. The phrasebook keeps the catalog once parsed, so this
+    /// is cheap to call on every render.
     ///
     /// ```
     /// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
@@ -191,7 +169,7 @@ impl Phrases {
             lang: self.lang,
             backstop: Some(Backstop {
                 catalog,
-                book: catalog_book(catalog),
+                book: self.book.inner.backstop(catalog),
             }),
         }
     }
@@ -329,7 +307,7 @@ impl Phrases {
 
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         if self.book.inner.locale_numbers
-            && let Some(text) = crate::intl::number(self.lang, &number)
+            && let Some(text) = self.book.inner.numbers.format(self.lang, &number)
         {
             return text;
         }
@@ -483,12 +461,12 @@ pub enum Part<'a> {
     Arg(&'a str),
 }
 
-/// Equal when they share a phrasebook (by pointer), a language and a
-/// backstop catalog (by pointer).
+/// Equal when their phrasebooks and languages are, and they have the same
+/// backstop catalog, compared by identity.
 impl PartialEq for Phrases {
     fn eq(&self, other: &Self) -> bool {
         self.lang == other.lang
-            && self.book.ptr_eq(&other.book)
+            && self.book == other.book
             && match (&self.backstop, &other.backstop) {
                 (None, None) => true,
                 (Some(a), Some(b)) => core::ptr::eq(a.catalog, b.catalog),

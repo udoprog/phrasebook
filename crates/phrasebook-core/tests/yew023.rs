@@ -5,8 +5,14 @@
 
 extern crate yew023 as yew;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use phrasebook_core::yew023::{PhrasesContext, html_msg, use_phrases, use_phrases_with};
 use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Phrases, Source, lang};
+use tracing::{Event, Level, Metadata, Subscriber, span};
 use yew::LocalServerRenderer;
 use yew::html::{ImplicitClone, IntoPropValue};
 use yew::prelude::*;
@@ -154,6 +160,79 @@ fn not_provided() {
         render(None),
         r#"<h1 lang="en-US">title</h1><b>Sign in</b><i>Sign out</i><h2>title</h2>"#
     );
+}
+
+/// A component which renders four times has the same handle each time, and says
+/// once that nothing provides one.
+#[test]
+fn not_provided_is_kept() {
+    #[derive(Default)]
+    struct Log {
+        warnings: Arc<AtomicUsize>,
+    }
+
+    impl Subscriber for Log {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+
+        fn event(&self, event: &Event<'_>) {
+            if *event.metadata().level() == Level::WARN {
+                self.warnings.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        fn enter(&self, _: &span::Id) {}
+
+        fn exit(&self, _: &span::Id) {}
+    }
+
+    #[derive(Properties, PartialEq)]
+    struct Props {
+        texts: Rc<RefCell<Vec<Rc<str>>>>,
+    }
+
+    #[function_component]
+    fn Again(props: &Props) -> Html {
+        let phrases = use_phrases();
+        let library = use_phrases_with(&LIB);
+        let renders = use_state(|| 0);
+
+        // A phrasebook hands out clones of a text it has resolved.
+        props.texts.borrow_mut().push(library.text("lib-sign-in"));
+
+        if *renders < 3 {
+            renders.set(*renders + 1);
+        }
+
+        html! { {phrases.lang()} }
+    }
+
+    let log = Log::default();
+    let warnings = log.warnings.clone();
+    let _guard = tracing::subscriber::set_default(log);
+
+    let texts = Rc::<RefCell<Vec<Rc<str>>>>::default();
+
+    let props = Props {
+        texts: texts.clone(),
+    };
+
+    let renderer = LocalServerRenderer::<Again>::with_props(props);
+    futures::executor::block_on(renderer.render());
+
+    let texts = texts.borrow();
+    assert_eq!(texts.len(), 4);
+    assert!(texts.iter().all(|text| Rc::ptr_eq(text, &texts[0])));
+    assert_eq!(warnings.load(Ordering::Relaxed), 1);
 }
 
 #[test]

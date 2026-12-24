@@ -4,7 +4,6 @@
 use alloc::string::{String, ToString};
 use core::cell::RefCell;
 use std::collections::HashMap;
-use std::thread_local;
 
 use fluent_bundle::FluentValue;
 use fluent_bundle::types::{
@@ -122,18 +121,22 @@ pub(crate) fn format(value: &FluentValue<'_>, intls: &IntlLangMemoizer) -> Optio
     }
 }
 
-thread_local! {
-    static MEMOIZERS: RefCell<HashMap<Lang, IntlLangMemoizer>> = RefCell::default();
+/// The formatters of numbers outside a message, by language.
+#[derive(Default)]
+pub(crate) struct Numbers {
+    memoizers: RefCell<HashMap<Lang, IntlLangMemoizer>>,
 }
 
-/// A number outside a message, in `lang`.
-pub(crate) fn number(lang: Lang, number: &FluentNumber) -> Option<String> {
-    MEMOIZERS.with_borrow_mut(|memoizers| {
+impl Numbers {
+    /// A number outside a message, in `lang`.
+    pub(crate) fn format(&self, lang: Lang, number: &FluentNumber) -> Option<String> {
+        let mut memoizers = self.memoizers.borrow_mut();
+
         let intls = memoizers.entry(lang).or_insert_with(|| {
             let langid = lang.to_string().parse().unwrap_or_default();
             IntlLangMemoizer::new(langid)
         });
 
         format_with(intls, number)
-    })
+    }
 }

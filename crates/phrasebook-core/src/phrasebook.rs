@@ -230,15 +230,36 @@ impl Phrasebook {
         }
     }
 
-    pub(crate) fn ptr_eq(&self, other: &Phrasebook) -> bool {
-        Rc::ptr_eq(&self.inner, &other.inner)
+    /// The phrasebook of `catalog` alone: every language it has a source for,
+    /// its default language as the fallback.
+    pub(crate) fn from_catalog(catalog: &'static Catalog) -> Phrasebook {
+        let mut builder = Phrasebook::builder();
+
+        for lang in catalog.languages() {
+            builder = builder.language(lang, "");
+        }
+
+        builder.catalog(catalog).build()
     }
 }
 
-/// Two phrasebooks are equal when they are clones of the same one.
+/// Two phrasebooks are equal when they were built alike, and so say the same:
+/// the same languages, fallback, options and catalogs, in the same order.
+/// Catalogs are compared by identity.
 impl PartialEq for Phrasebook {
     fn eq(&self, other: &Self) -> bool {
-        self.ptr_eq(other)
+        let (a, b) = (&*self.inner, &*other.inner);
+
+        ptr::eq(a, b)
+            || a.languages == b.languages
+                && a.fallback == b.fallback
+                && a.use_isolating == b.use_isolating
+                && a.locale_numbers == b.locale_numbers
+                && a.catalogs.len() == b.catalogs.len()
+                && a.catalogs
+                    .iter()
+                    .zip(&b.catalogs)
+                    .all(|(a, b)| ptr::eq(*a, *b))
     }
 }
 
@@ -420,6 +441,9 @@ impl Builder {
                 texts: RefCell::new(HashMap::new()),
                 logged: RefCell::new(HashMap::new()),
                 errors_logged: RefCell::new(HashSet::new()),
+                backstops: RefCell::new(Vec::new()),
+                #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+                numbers: crate::intl::Numbers::default(),
             }),
         }
     }
@@ -440,9 +464,27 @@ pub(crate) struct Inner {
     logged: RefCell<HashMap<Lang, HashSet<Box<str>>>>,
     /// Ids whose format errors are already logged.
     errors_logged: RefCell<HashSet<Box<str>>>,
+    /// The phrasebook of each catalog a handle has had as its backstop.
+    backstops: RefCell<Vec<(&'static Catalog, Phrasebook)>>,
+    /// The formatters of numbers outside a message.
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    pub(crate) numbers: crate::intl::Numbers,
 }
 
 impl Inner {
+    /// The phrasebook of `catalog` alone, built once.
+    pub(crate) fn backstop(&self, catalog: &'static Catalog) -> Phrasebook {
+        let mut backstops = self.backstops.borrow_mut();
+
+        if let Some((_, book)) = backstops.iter().find(|(c, _)| ptr::eq(*c, catalog)) {
+            return book.clone();
+        }
+
+        let book = Phrasebook::from_catalog(catalog);
+        backstops.push((catalog, book.clone()));
+        book
+    }
+
     fn cell(&self, lang: Lang) -> Option<&OnceCell<LangBundle>> {
         let (_, cell) = self.bundles.iter().find(|(l, _)| *l == lang)?;
         Some(cell)

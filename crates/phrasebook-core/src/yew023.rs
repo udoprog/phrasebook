@@ -200,12 +200,10 @@
 use alloc::rc::Rc;
 use alloc::string::ToString;
 use alloc::vec::Vec;
-use core::cell::Cell;
 use core::fmt;
-use std::thread_local;
 
 use yew023::context::ContextHandle;
-use yew023::functional::{Hook, HookContext, use_context};
+use yew023::functional::{Hook, HookContext, use_context, use_mut_ref};
 use yew023::html::{BaseComponent, ImplicitClone, IntoPropValue, Scope};
 use yew023::virtual_dom::AttrValue;
 use yew023::{Callback, Html};
@@ -235,29 +233,55 @@ impl IntoPropValue<Option<AttrValue>> for Lang {
     }
 }
 
-thread_local! {
-    static WARNED: Cell<bool> = const { Cell::new(false) };
-}
-
-fn or_default(phrases: Option<Phrases>) -> Phrases {
-    match phrases {
-        Some(phrases) => phrases,
-        None => {
-            if !WARNED.replace(true) {
-                tracing::warn!(
-                    "phrasebook: no Phrases provided; rendering message ids (provide one with ContextProvider<Phrases>)"
-                );
-            }
-
-            Phrases::empty()
-        }
+/// A provided handle, with `catalog` as its backstop.
+fn backed(phrases: Phrases, catalog: Option<&'static Catalog>) -> Phrases {
+    match catalog {
+        Some(catalog) => phrases.with_backstop(catalog),
+        None => phrases,
     }
 }
 
-fn or_catalog(phrases: Option<Phrases>, catalog: &'static Catalog) -> Phrases {
-    match phrases {
-        Some(phrases) => phrases.with_backstop(catalog),
-        None => Phrases::from_catalog(catalog),
+/// The handle of a component where nothing provides one.
+fn unprovided(catalog: Option<&'static Catalog>) -> Phrases {
+    if let Some(catalog) = catalog {
+        return Phrases::from_catalog(catalog);
+    }
+
+    tracing::warn!(
+        "phrasebook: no Phrases provided; rendering message ids (provide one with ContextProvider<Phrases>)"
+    );
+
+    Phrases::empty()
+}
+
+/// The provided handle, with `catalog` as its backstop, or else one the
+/// component keeps.
+struct UsePhrases {
+    catalog: Option<&'static Catalog>,
+}
+
+impl Hook for UsePhrases {
+    type Output = Phrases;
+
+    fn run(self, ctx: &mut HookContext) -> Phrases {
+        let provided = use_context::<Phrases>().run(ctx);
+        let kept = use_mut_ref(|| None::<Phrases>).run(ctx);
+
+        if let Some(phrases) = provided {
+            return backed(phrases, self.catalog);
+        }
+
+        let mut kept = kept.borrow_mut();
+
+        // A component may pass another catalog than it did last.
+        if let Some(catalog) = self.catalog
+            && let Some(phrases) = &*kept
+            && !phrases.phrasebook().has_catalog(catalog)
+        {
+            *kept = None;
+        }
+
+        kept.get_or_insert_with(|| unprovided(self.catalog)).clone()
     }
 }
 
@@ -318,9 +342,9 @@ pub fn html_msg<'a>(
 }
 
 /// The provided handle, or [`Phrases::empty`], which renders ids, where nothing
-/// provides one (a test, a portal, a component used outside the app's root). The
-/// first time that happens on each thread is logged with `tracing`. Re-renders
-/// the component when the root provides a new handle.
+/// provides one (a test, a portal, a component used outside the app's root),
+/// which each such component logs once with `tracing`. Re-renders the component
+/// when the root provides a new handle.
 ///
 /// ```
 /// # extern crate yew023 as yew;
@@ -334,17 +358,7 @@ pub fn html_msg<'a>(
 /// }
 /// ```
 pub fn use_phrases() -> impl Hook<Output = Phrases> {
-    struct UsePhrases;
-
-    impl Hook for UsePhrases {
-        type Output = Phrases;
-
-        fn run(self, ctx: &mut HookContext) -> Phrases {
-            or_default(use_context::<Phrases>().run(ctx))
-        }
-    }
-
-    UsePhrases
+    UsePhrases { catalog: None }
 }
 
 /// The provided handle with `catalog` as its backstop
@@ -353,19 +367,9 @@ pub fn use_phrases() -> impl Hook<Output = Phrases> {
 /// rather render its own catalog than ids without a provider. Re-renders the
 /// component when the root provides a new handle.
 pub fn use_phrases_with(catalog: &'static Catalog) -> impl Hook<Output = Phrases> {
-    struct UsePhrasesWith {
-        catalog: &'static Catalog,
+    UsePhrases {
+        catalog: Some(catalog),
     }
-
-    impl Hook for UsePhrasesWith {
-        type Output = Phrases;
-
-        fn run(self, ctx: &mut HookContext) -> Phrases {
-            or_catalog(use_context::<Phrases>().run(ctx), self.catalog)
-        }
-    }
-
-    UsePhrasesWith { catalog }
 }
 
 /// A struct component's subscription to the provided handle: the current
@@ -411,21 +415,14 @@ impl PhrasesContext {
         C: BaseComponent,
     {
         let (phrases, handle) = match link.context::<Phrases>(callback) {
-            Some((phrases, handle)) => (Some(phrases), Some(handle)),
-            None => (None, None),
+            Some((phrases, handle)) => (backed(phrases, catalog), Some(handle)),
+            None => (unprovided(catalog), None),
         };
 
         Self {
-            phrases: Self::resolve(phrases, catalog),
+            phrases,
             catalog,
             _handle: handle,
-        }
-    }
-
-    fn resolve(phrases: Option<Phrases>, catalog: Option<&'static Catalog>) -> Phrases {
-        match catalog {
-            Some(catalog) => or_catalog(phrases, catalog),
-            None => or_default(phrases),
         }
     }
 
@@ -438,7 +435,7 @@ impl PhrasesContext {
     /// Returns whether it differs from the current one, for `update` to
     /// return.
     pub fn set(&mut self, phrases: Phrases) -> bool {
-        let phrases = Self::resolve(Some(phrases), self.catalog);
+        let phrases = backed(phrases, self.catalog);
         let changed = phrases != self.phrases;
         self.phrases = phrases;
         changed

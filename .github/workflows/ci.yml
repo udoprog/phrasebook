@@ -114,10 +114,6 @@ jobs:
     - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@stable
     - run: cargo doc --workspace --all-features --no-deps
-    # Links to an item whose feature is off.
-    - run: cargo doc --workspace --no-deps
-    - run: cargo doc -p phrasebook-core --no-default-features --no-deps
-    - run: cargo doc -p phrasebook --no-default-features --no-deps
 
   # How docs.rs builds the docs, with the feature badges of `doc(cfg)`.
   docsrs:

@@ -1,10 +1,16 @@
-use std::cell::{OnceCell, RefCell};
+use alloc::borrow::ToOwned;
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
+use core::cell::{OnceCell, RefCell};
+use core::fmt;
+use core::marker::PhantomData;
+use core::ptr;
 use std::collections::HashSet;
 use std::collections::hash_map::{Entry, HashMap};
-use std::fmt;
-use std::marker::PhantomData;
-use std::ptr;
-use std::rc::Rc;
 
 use fluent_bundle::types::FluentNumber;
 use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue, builtins};

@@ -197,9 +197,12 @@
 //! }
 //! ```
 
-use std::cell::Cell;
-use std::fmt;
-use std::rc::Rc;
+use alloc::rc::Rc;
+use alloc::string::ToString;
+use alloc::vec::Vec;
+use core::cell::Cell;
+use core::fmt;
+use std::thread_local;
 
 use yew023::context::ContextHandle;
 use yew023::functional::{Hook, HookContext, use_context};

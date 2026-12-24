@@ -104,14 +104,14 @@
 //! [`yew023`]: crate::yew023
 //! [phrasebook]: https://docs.rs/phrasebook
 
-#![cfg_attr(not(feature = "std"), no_std)]
+#![no_std]
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
-#[cfg(all(test, not(feature = "std")))]
+#[cfg(any(test, feature = "std"))]
 extern crate std;
 
 #[cfg(feature = "std")]

@@ -1,6 +1,12 @@
-use std::cell::RefCell;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::cell::RefCell;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
+use std::thread_local;
 
 use tracing::{Event, Level, Metadata, Subscriber, span};
 
@@ -180,7 +186,7 @@ fn text_is_cached() {
     let en = book.phrases(Lang::EN_US);
     let a = en.text("hello");
     let b = en.text("hello");
-    assert!(std::rc::Rc::ptr_eq(&a, &b));
+    assert!(Rc::ptr_eq(&a, &b));
 }
 
 #[test]
@@ -221,7 +227,7 @@ fn arguments() {
     assert_eq!(en.msg("greeting", &args([("name", "Ada")])), "Hello, Ada!");
 
     let mut a = Args::new();
-    a.set("name", std::rc::Rc::<str>::from("Ada"));
+    a.set("name", Rc::<str>::from("Ada"));
     assert_eq!(en.msg("greeting", &a), "Hello, Ada!");
 
     assert_eq!(

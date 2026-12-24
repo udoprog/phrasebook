@@ -1,6 +1,7 @@
-use std::borrow::Cow;
-use std::fmt;
-use std::rc::Rc;
+use alloc::borrow::Cow;
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use core::fmt;
 
 use fluent_bundle::{FluentArgs, FluentValue};
 

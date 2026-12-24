@@ -1,8 +1,10 @@
 //! Numbers formatted by the browser's `Intl.NumberFormat`, in the bundle's
 //! language.
 
-use std::cell::RefCell;
+use alloc::string::{String, ToString};
+use core::cell::RefCell;
 use std::collections::HashMap;
+use std::thread_local;
 
 use fluent_bundle::FluentValue;
 use fluent_bundle::types::{

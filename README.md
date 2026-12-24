@@ -24,9 +24,6 @@ waiting for every library it uses to move with it. phrasebook adds what an
 app needs around them: [`check`] for its tests, [`browser`], and
 integrations such as [`sockel026`].
 
-The design is in [`docs/design.md`], including which dependencies appear
-in the API and what is deliberately left breaking-prone.
-
 <br>
 
 ## Features
@@ -193,7 +190,6 @@ cd examples/app && trug serve
 [`browser`]: https://docs.rs/phrasebook/latest/phrasebook/browser/index.html
 [`Catalog`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Catalog.html
 [`check`]: https://docs.rs/phrasebook/latest/phrasebook/check/index.html
-[`docs/design.md`]: https://github.com/udoprog/phrasebook/blob/main/docs/design.md
 [`examples/app`]: https://github.com/udoprog/phrasebook/tree/main/examples/app
 [`examples/tour.rs`]: https://github.com/udoprog/phrasebook/blob/main/examples/tour.rs
 [`koine05`]: https://docs.rs/phrasebook/latest/phrasebook/koine05/index.html

@@ -36,9 +36,8 @@
 //! |---|---|---|
 //! | *(none)* | | [`Lang`], [`lang!`], [`Catalog`] and [`Source`] |
 //! | `std` (default) | [`check`] | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`], [`args!`], and the [`check`] test helpers |
-//! | `alloc` | | nothing yet; enabled by `std` |
 //! | `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, and numbers formatted in the handle's language |
-//! | `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `ImplicitClone` and `IntoPropValue` impls, and the [`or_default`] and [`or_catalog`] helpers for components rendered without a provided handle |
+//! | `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and `ImplicitClone` and `IntoPropValue` impls |
 //! | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 //! | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 //! | `koine05` | [`koine05`] | conversions between [`Lang`] and koine 0.5's `Language`, `Script`, `Country` and `Locale`, whether koine knows a language, and its English name |
@@ -163,8 +162,8 @@
 //! ```
 //!
 //! To put markup where a translation places an argument, such as a user's
-//! name in `<strong>`, `yew023::html_around` renders the message around an
-//! element (`Phrases::msg_around` gives the text on either side).
+//! name in `<strong>`, `yew023::html_msg` renders a message with elements in
+//! place of its arguments (`Phrases::msg_parts` gives the parts).
 //!
 //! <br>
 //!
@@ -199,8 +198,6 @@
 //! [`koine05`]: crate::koine05
 //! [`Lang`]: crate::Lang
 //! [`lang!`]: crate::lang!
-//! [`or_catalog`]: crate::yew023::or_catalog
-//! [`or_default`]: crate::yew023::or_default
 //! [`Phrasebook`]: crate::Phrasebook
 //! [phrasebook-core]: phrasebook_core
 //! [`Phrases::msg`]: crate::Phrases::msg
@@ -218,9 +215,6 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
-
-#[cfg(feature = "alloc")]
-extern crate alloc;
 
 // yew's macros name it `::yew`.
 #[cfg(any(feature = "sockel024", feature = "sockel026"))]
@@ -257,7 +251,7 @@ pub mod sockel026;
 #[cfg(feature = "std")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "std")))]
 #[doc(inline)]
-pub use phrasebook_core::{Args, Around, Builder, Language, Phrasebook, Phrases, Value, args};
+pub use phrasebook_core::{Args, Builder, Language, Part, Phrasebook, Phrases, Value, args};
 #[doc(inline)]
 pub use phrasebook_core::{Catalog, Lang, ParseLangError, Source, lang};
 

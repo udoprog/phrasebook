@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::fmt;
+use std::mem;
 use std::rc::Rc;
 
+use fluent_bundle::FluentValue;
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
 
 use crate::{Args, Catalog, Lang, Language, Phrasebook};
@@ -207,6 +209,19 @@ impl Phrases {
     /// The same bundles (and backstop) in another language, or in the
     /// fallback language if `lang` is not declared. An app's root calls
     /// this on a language change and provides the result.
+    ///
+    /// ```
+    /// use phrasebook_core::{Lang, Phrasebook, lang};
+    ///
+    /// let book = Phrasebook::builder()
+    ///     .language(Lang::EN_US, "English")
+    ///     .language(lang!("sv-SE"), "Svenska")
+    ///     .build();
+    ///
+    /// let phrases = book.phrases(Lang::EN_US);
+    /// assert_eq!(phrases.with_lang(lang!("sv-SE")).lang(), lang!("sv-SE"));
+    /// assert_eq!(phrases.with_lang(lang!("de-DE")).lang(), Lang::EN_US);
+    /// ```
     pub fn with_lang(&self, lang: Lang) -> Phrases {
         Phrases {
             book: self.book.clone(),
@@ -253,6 +268,18 @@ impl Phrases {
 
     /// [`Phrases::text`] without the fallback to the id: `None` when nothing
     /// in the chain defines it.
+    ///
+    /// ```
+    /// use phrasebook_core::{Catalog, Lang, Phrases, Source};
+    ///
+    /// static APP: Catalog = Catalog::new("app", &[
+    ///     Source::new(Lang::EN_US, "error-404 = Not found"),
+    /// ]);
+    ///
+    /// let phrases = Phrases::from_catalog(&APP);
+    /// assert_eq!(phrases.try_text("error-404").as_deref(), Some("Not found"));
+    /// assert_eq!(phrases.try_text("error-500"), None);
+    /// ```
     pub fn try_text(&self, id: &str) -> Option<Rc<str>> {
         if let Some(text) = self.book.inner.text(self.lang, id, false) {
             return Some(text);
@@ -305,22 +332,22 @@ impl Phrases {
         number.as_string().into_owned()
     }
 
-    /// A message split where the translation places the argument `name`,
-    /// for markup in its place, such as a user's name in `<strong>`: the
-    /// text before it and, if the message uses `name`, the text after it.
-    /// The other arguments are formatted as in [`Phrases::msg`], and a
-    /// value `args` gives for `name` is ignored. If the message uses `name`
-    /// more than once, the split is at the first use and later uses are
-    /// left out.
+    /// A message in parts, split where the translation places the arguments
+    /// `names`, for markup in their place, such as a user's name in
+    /// `<strong>`. The parts come in the order the translation has them.
+    ///
+    /// The other arguments are formatted as in [`Phrases::msg`], and a value
+    /// `args` gives for one of `names` is ignored. An argument the message uses
+    /// twice is two parts, and one it does not use is none.
     ///
     /// ```
-    /// use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Source, args, lang};
+    /// use phrasebook_core::{Catalog, Lang, Part, Phrasebook, Source, args, lang};
     ///
     /// const SV_SE: Lang = lang!("sv-SE");
     ///
     /// static APP: Catalog = Catalog::new("app", &[
-    ///     Source::new(Lang::EN_US, "removed = Removed { $user } from { $team }\nempty = Nobody here\n"),
-    ///     Source::new(SV_SE, "removed = { $user } togs bort från { $team }\n"),
+    ///     Source::new(Lang::EN_US, "moved = Moved { $user } to { $team } { $when }"),
+    ///     Source::new(SV_SE, "moved = { $when } flyttades { $user } till { $team }"),
     /// ]);
     ///
     /// let book = Phrasebook::builder()
@@ -329,52 +356,46 @@ impl Phrases {
     ///     .catalog(&APP)
     ///     .build();
     ///
-    /// let around = book.phrases(SV_SE).msg_around("removed", &args!(team = "Röd"), "user");
-    /// assert_eq!(around.before(), "");
-    /// assert_eq!(around.after(), Some(" togs bort från Röd"));
+    /// let parts = book
+    ///     .phrases(SV_SE)
+    ///     .msg_parts("moved", &args!(when = "Idag"), &["user", "team"])
+    ///     .collect::<Vec<_>>();
     ///
-    /// // A message without the argument.
-    /// let around = book.phrases(Lang::EN_US).msg_around("empty", &Args::new(), "user");
-    /// assert_eq!(around.before(), "Nobody here");
-    /// assert_eq!(around.after(), None);
+    /// assert_eq!(parts, [
+    ///     Part::Text("Idag flyttades ".into()),
+    ///     Part::Arg("user"),
+    ///     Part::Text(" till ".into()),
+    ///     Part::Arg("team"),
+    /// ]);
     /// ```
-    pub fn msg_around(&self, id: &str, args: &Args<'_>, name: &str) -> Around {
-        // A private use character, which no message contains.
-        const MARK: &str = "\u{E000}";
-        // Bidi isolation around an argument, with `use_isolating`.
-        const ISOLATES: [char; 2] = ['\u{2068}', '\u{2069}'];
-        const ISOLATED: &str = "\u{2068}\u{E000}\u{2069}";
-
+    pub fn msg_parts<'n>(
+        &self,
+        id: &str,
+        args: &Args<'_>,
+        names: &[&'n str],
+    ) -> impl Iterator<Item = Part<'n>> + use<'n> {
         let mut marked = Args::new();
 
         for (key, value) in args.inner.iter() {
-            if key != name {
-                marked.inner.set(key, value.clone());
+            if names.contains(&key) {
+                continue;
             }
+
+            let value = match value {
+                FluentValue::String(text) if text.contains(OPEN) => {
+                    FluentValue::from(text.replace(OPEN, "\u{FFFD}"))
+                }
+                value => value.clone(),
+            };
+
+            marked.inner.set(key, value);
         }
 
-        marked.inner.set(name, MARK);
-        let text = self.msg(id, &marked);
-
-        match text.split_once(MARK) {
-            Some((before, after)) => Around {
-                before: before
-                    .strip_suffix(ISOLATES[0])
-                    .unwrap_or(before)
-                    .to_owned(),
-                after: Some(
-                    after
-                        .strip_prefix(ISOLATES[1])
-                        .unwrap_or(after)
-                        .replace(ISOLATED, "")
-                        .replace(MARK, ""),
-                ),
-            },
-            None => Around {
-                before: text,
-                after: None,
-            },
+        for (index, name) in names.iter().enumerate() {
+            marked.inner.set(*name, format!("{OPEN}{index}{CLOSE}"));
         }
+
+        split(&self.msg(id, &marked), names).into_iter()
     }
 
     fn missing(&self, id: &str) {
@@ -395,25 +416,66 @@ impl Phrases {
     }
 }
 
-/// A message split where the translation places an argument, from
-/// [`Phrases::msg_around`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Around {
-    before: String,
-    after: Option<String>,
+/// Around the index of a name in [`Phrases::msg_parts`]. Noncharacters, which
+/// Unicode reserves for internal use, so no text has a use for them.
+const OPEN: char = '\u{FDD0}';
+const CLOSE: char = '\u{FDD1}';
+
+/// Bidi isolation around an argument, with `use_isolating`.
+const ISOLATE: char = '\u{2068}';
+const POP_ISOLATE: char = '\u{2069}';
+
+/// Split `text` at each marked index of `names`.
+fn split<'n>(text: &str, names: &[&'n str]) -> Vec<Part<'n>> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut rest = text;
+
+    while let Some((before, after)) = rest.split_once(OPEN) {
+        let marked = after.split_once(CLOSE).and_then(|(index, after)| {
+            let name = names.get(index.parse::<usize>().ok()?)?;
+            Some((*name, after))
+        });
+
+        // The message itself has the character.
+        let Some((name, after)) = marked else {
+            current.push_str(before);
+            current.push(OPEN);
+            rest = after;
+            continue;
+        };
+
+        let isolated = before
+            .strip_suffix(ISOLATE)
+            .zip(after.strip_prefix(POP_ISOLATE));
+
+        let (before, after) = isolated.unwrap_or((before, after));
+        current.push_str(before);
+
+        if !current.is_empty() {
+            parts.push(Part::Text(mem::take(&mut current)));
+        }
+
+        parts.push(Part::Arg(name));
+        rest = after;
+    }
+
+    current.push_str(rest);
+
+    if !current.is_empty() {
+        parts.push(Part::Text(current));
+    }
+
+    parts
 }
 
-impl Around {
-    /// The text before the argument, or the whole message if it does not
-    /// use the argument.
-    pub fn before(&self) -> &str {
-        &self.before
-    }
-
-    /// The text after the argument, or `None` if the message does not use it.
-    pub fn after(&self) -> Option<&str> {
-        self.after.as_deref()
-    }
+/// A part of a message, from [`Phrases::msg_parts`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part<'a> {
+    /// Text, never empty.
+    Text(String),
+    /// Where the translation places the argument of this name.
+    Arg(&'a str),
 }
 
 /// Equal when they share a phrasebook (by pointer), a language and a

@@ -7,10 +7,11 @@ use std::ptr;
 use std::rc::Rc;
 
 use fluent_bundle::types::FluentNumber;
-use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
+use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue, builtins};
 use fluent_syntax::ast;
 use unic_langid::LanguageIdentifier;
 
+use crate::args::large_integer;
 use crate::negotiate::closeness;
 use crate::syntax::walk;
 use crate::{Args, Catalog, Lang, Phrases, Source};
@@ -31,15 +32,20 @@ type Selectors = Rc<[Box<str>]>;
 
 /// A supported language and its name in itself, for a language picker.
 ///
-/// Cheap to clone. Its fields are private so that a name can later be
-/// owned, for a language declared at runtime.
+/// Declared with [`Builder::language`] and listed by [`Phrasebook::languages`].
+/// Cheap to clone.
 ///
 /// ```
-/// use phrasebook_core::{Language, lang};
+/// use phrasebook_core::{Phrasebook, lang};
 ///
-/// let language = Language::new(lang!("sv-SE"), "Svenska");
-/// assert_eq!(language.lang(), lang!("sv-SE"));
-/// assert_eq!(language.name(), "Svenska");
+/// let book = Phrasebook::builder()
+///     .language(lang!("sv-SE"), "Svenska")
+///     .build();
+///
+/// for language in book.languages() {
+///     assert_eq!(language.lang(), lang!("sv-SE"));
+///     assert_eq!(language.name(), "Svenska");
+/// }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Language {
@@ -48,11 +54,6 @@ pub struct Language {
 }
 
 impl Language {
-    /// A language and its name in itself.
-    pub const fn new(lang: Lang, name: &'static str) -> Language {
-        Language { lang, name }
-    }
-
     /// The language.
     pub fn lang(&self) -> Lang {
         self.lang
@@ -310,6 +311,19 @@ impl Builder {
     /// declared language, which is the fallback without this. It should be
     /// declared; if it is not, it still gets a bundle but is not listed in
     /// [`Phrasebook::languages`].
+    ///
+    /// ```
+    /// use phrasebook_core::{Lang, Phrasebook, lang};
+    ///
+    /// let book = Phrasebook::builder()
+    ///     .language(lang!("sv-SE"), "Svenska")
+    ///     .language(Lang::EN_US, "English")
+    ///     .fallback(Lang::EN_US)
+    ///     .build();
+    ///
+    /// assert_eq!(book.fallback(), Lang::EN_US);
+    /// assert_eq!(book.phrases(lang!("de-DE")).lang(), Lang::EN_US);
+    /// ```
     pub fn fallback(mut self, lang: Lang) -> Self {
         self.fallback = Some(lang);
         self
@@ -330,6 +344,23 @@ impl Builder {
     /// Whether to put Unicode bidi isolation marks around placeables. Off
     /// by default, since in HTML text nodes they show up as stray
     /// characters; a right-to-left app may want them on.
+    ///
+    /// ```
+    /// use phrasebook_core::{Catalog, Lang, Phrasebook, Source, args};
+    ///
+    /// static APP: Catalog = Catalog::new("app", &[
+    ///     Source::new(Lang::EN_US, "hello = Hello { $name }"),
+    /// ]);
+    ///
+    /// let book = Phrasebook::builder()
+    ///     .language(Lang::EN_US, "English")
+    ///     .catalog(&APP)
+    ///     .use_isolating(true)
+    ///     .build();
+    ///
+    /// let text = book.phrases(Lang::EN_US).msg("hello", &args!(name = "Ada"));
+    /// assert_eq!(text, "Hello \u{2068}Ada\u{2069}");
+    /// ```
     pub fn use_isolating(mut self, on: bool) -> Self {
         self.use_isolating = on;
         self
@@ -671,6 +702,18 @@ impl LangBundle {
 /// The only function in a bundle.
 const NUMBER: &str = "NUMBER";
 
+/// fluent's `NUMBER()`, which also takes the digits an integer too large for an
+/// `f64` is passed as (see [`Value`](crate::Value)), rounded.
+fn number<'a>(positional: &[FluentValue<'a>], named: &FluentArgs<'_>) -> FluentValue<'a> {
+    if let Some(FluentValue::String(digits)) = positional.first()
+        && let Some(rounded) = large_integer(digits)
+    {
+        return builtins::NUMBER(&[FluentValue::from(rounded)], named);
+    }
+
+    builtins::NUMBER(positional, named)
+}
+
 /// A new empty bundle for `lang` with the built-in functions.
 fn new_bundle(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle {
     let langid = lang
@@ -681,7 +724,7 @@ fn new_bundle(lang: Lang, use_isolating: bool, locale_numbers: bool) -> Bundle {
     let mut bundle = Bundle::new(vec![langid]);
     bundle.set_use_isolating(use_isolating);
     // Only fails if a function is already defined, and the bundle is new.
-    let _ = bundle.add_builtins();
+    let _ = bundle.add_function(NUMBER, number);
 
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     if locale_numbers {

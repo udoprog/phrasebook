@@ -39,9 +39,8 @@ need a feature are marked with it.
 |---|---|---|
 | *(none)* | | [`Lang`], [`lang!`], [`Catalog`] and [`Source`] |
 | `std` (default) | [`check`] | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`], [`args!`], and the [`check`] test helpers |
-| `alloc` | | nothing yet; enabled by `std` |
 | `browser` | [`browser`] | the language remembered in localStorage, the browser's preferred languages, and numbers formatted in the handle's language |
-| `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `ImplicitClone` and `IntoPropValue` impls, and the [`or_default`] and [`or_catalog`] helpers for components rendered without a provided handle |
+| `yew023` | [`yew023`] | yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and `ImplicitClone` and `IntoPropValue` impls |
 | `sockel024` | [`sockel024`] | sockel 0.24, through sockel-core 0.24: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 | `sockel026` | [`sockel026`] | sockel 0.26, through sockel-core 0.26: a [`Phrases`] as the translator of sockel's components, sockel's catalogs as a [`Catalog`], and the `Provide` component; turns on `yew023` |
 | `koine05` | [`koine05`] | conversions between [`Lang`] and koine 0.5's `Language`, `Script`, `Country` and `Locale`, whether koine knows a language, and its English name |
@@ -164,8 +163,8 @@ html! {
 ```
 
 To put markup where a translation places an argument, such as a user's
-name in `<strong>`, `yew023::html_around` renders the message around an
-element (`Phrases::msg_around` gives the text on either side).
+name in `<strong>`, `yew023::html_msg` renders a message with elements in
+place of its arguments (`Phrases::msg_parts` gives the parts).
 
 <br>
 
@@ -200,8 +199,6 @@ cd examples/app && trug serve
 [`koine05`]: https://docs.rs/phrasebook/latest/phrasebook/koine05/index.html
 [`Lang`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Lang.html
 [`lang!`]: https://docs.rs/phrasebook/latest/phrasebook/macro.lang.html
-[`or_catalog`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_catalog.html
-[`or_default`]: https://docs.rs/phrasebook/latest/phrasebook/yew023/fn.or_default.html
 [`Phrasebook`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrasebook.html
 [phrasebook-core]: https://docs.rs/phrasebook-core/latest/phrasebook_core/index.html
 [`Phrases::msg`]: https://docs.rs/phrasebook/latest/phrasebook/struct.Phrases.html#method.msg

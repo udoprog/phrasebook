@@ -17,14 +17,22 @@ use fluent_bundle::{FluentArgs, FluentValue};
 /// # Examples
 ///
 /// ```
-/// use phrasebook_core::{Args, args};
+/// use phrasebook_core::{Args, Catalog, Lang, Phrases, Source, args};
 ///
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "score = { $name } has { $count } points"),
+/// ]);
+///
+/// let phrases = Phrases::from_catalog(&APP);
 /// let name = String::from("Ada");
 ///
-/// let a = args!(count = 3, name = &name);
-/// let b = Args::new().with("count", 3).with("name", &name);
-/// let c = args([("count", "3"), ("name", "Ada")]);
-/// # let _ = (a, b, c);
+/// for args in [
+///     args!(count = 3, name = &name),
+///     Args::new().with("count", 3).with("name", &name),
+///     args([("count", "3"), ("name", "Ada")]),
+/// ] {
+///     assert_eq!(phrases.msg("score", &args), "Ada has 3 points");
+/// }
 /// ```
 #[derive(Default)]
 pub struct Args<'a> {
@@ -84,10 +92,14 @@ where
 /// Arguments from same-typed `(name, value)` pairs.
 ///
 /// ```
-/// use phrasebook_core::args;
+/// use phrasebook_core::{Catalog, Lang, Phrases, Source, args};
+///
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "used = { $count } of { $limit }"),
+/// ]);
 ///
 /// let args = args([("count", 2), ("limit", 10)]);
-/// # let _ = args;
+/// assert_eq!(Phrases::from_catalog(&APP).msg("used", &args), "2 of 10");
 /// ```
 ///
 /// For values of different types, use [`args!`](crate::args!).
@@ -105,13 +117,15 @@ where
 /// variable names with dashes.
 ///
 /// ```
-/// use phrasebook_core::args;
+/// use phrasebook_core::{Catalog, Lang, Phrases, Source, args};
+///
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "score = { $name }: { $pts } for { $item-count } items"),
+/// ]);
 ///
 /// let name = String::from("Ada");
-/// let points = 1.5;
-///
-/// let args = args!(pts = points, limit = 10, name = &name, "item-count" = "3");
-/// # let _ = args;
+/// let args = args!(pts = 1.5, name = &name, "item-count" = "3");
+/// assert_eq!(Phrases::from_catalog(&APP).msg("score", &args), "Ada: 1.5 for 3 items");
 /// ```
 #[macro_export]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "std")))]
@@ -140,6 +154,21 @@ macro_rules! __args_name {
 ///
 /// Converts from every integer and float type, `&str`, `&String`, `String`,
 /// `Cow<str>` and `Rc<str>`.
+///
+/// Numbers are `f64`s. An integer beyond ±2^53, where those skip some, is its
+/// digits as a string instead: shown exactly, without grouping, and matching no
+/// plural category unless selected on through `NUMBER()`, which rounds it.
+///
+/// ```
+/// use phrasebook_core::{Catalog, Lang, Phrases, Source, args};
+///
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "order = Order { $id }"),
+/// ]);
+///
+/// let text = Phrases::from_catalog(&APP).msg("order", &args!(id = u64::MAX));
+/// assert_eq!(text, "Order 18446744073709551615");
+/// ```
 #[derive(Clone)]
 pub struct Value<'a> {
     pub(crate) inner: FluentValue<'a>,
@@ -177,9 +206,53 @@ macro_rules! number {
     };
 }
 
-number!(
-    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
-);
+number!(i8, i16, i32, u8, u16, u32, f32, f64);
+
+/// The largest magnitude up to which an `f64` has every integer.
+const MAX_EXACT: u64 = 1 << f64::MANTISSA_DIGITS;
+
+macro_rules! large_number {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl From<$ty> for Value<'_> {
+                #[inline]
+                fn from(value: $ty) -> Self {
+                    let exact = i64::try_from(value).is_ok_and(|v| v.unsigned_abs() <= MAX_EXACT);
+
+                    Value {
+                        inner: if exact {
+                            FluentValue::from(value)
+                        } else {
+                            FluentValue::from(value.to_string())
+                        },
+                    }
+                }
+            }
+
+            impl From<&$ty> for Value<'_> {
+                #[inline]
+                fn from(value: &$ty) -> Self {
+                    Value::from(*value)
+                }
+            }
+        )*
+    };
+}
+
+large_number!(i64, i128, isize, u64, u128, usize);
+
+/// The nearest `f64` to an integer spelled as [`Value`] does one that an `f64`
+/// may not have.
+pub(crate) fn large_integer(digits: &str) -> Option<f64> {
+    let magnitude = digits.strip_prefix('-').unwrap_or(digits);
+
+    if magnitude.is_empty() || !magnitude.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+
+    let number = digits.parse::<f64>().ok()?;
+    (number.abs() >= MAX_EXACT as f64).then_some(number)
+}
 
 impl<'a> From<&'a str> for Value<'a> {
     #[inline]

@@ -5,9 +5,7 @@
 
 extern crate yew023 as yew;
 
-use phrasebook_core::yew023::{
-    PhrasesContext, html_around, or_catalog, or_default, use_phrases, use_phrases_with,
-};
+use phrasebook_core::yew023::{PhrasesContext, html_msg, use_phrases, use_phrases_with};
 use phrasebook_core::{Args, Catalog, Lang, Phrasebook, Phrases, Source, lang};
 use yew::LocalServerRenderer;
 use yew::html::{ImplicitClone, IntoPropValue};
@@ -159,15 +157,6 @@ fn not_provided() {
 }
 
 #[test]
-fn helpers() {
-    assert!(or_default(None) == Phrases::empty());
-    let provided = phrases(SV_SE);
-    assert!(or_default(Some(provided.clone())) == provided);
-    assert!(or_catalog(Some(provided.clone()), &LIB) == provided.with_backstop(&LIB));
-    assert!(or_catalog(None, &LIB) == Phrases::from_catalog(&LIB));
-}
-
-#[test]
 fn traits() {
     let provided = phrases(SV_SE);
     assert!(provided.implicit_clone() == provided);
@@ -179,22 +168,22 @@ fn traits() {
 }
 
 #[test]
-fn around() {
-    static AROUND: Catalog = Catalog::new(
+fn markup() {
+    static MARKUP: Catalog = Catalog::new(
         "app",
         &[
             Source::new(
                 Lang::EN_US,
-                "removed = Removed { $user } from { $team }\nempty = Nobody\n",
+                "removed = Removed { $user } from { $team } { $when }\nempty = Nobody\n",
             ),
-            Source::new(SV_SE, "removed = { $user } togs bort\n"),
+            Source::new(SV_SE, "removed = { $when } togs { $user } bort\n"),
         ],
     );
 
     let book = Phrasebook::builder()
         .language(Lang::EN_US, "English")
         .language(SV_SE, "Svenska")
-        .catalog(&AROUND)
+        .catalog(&MARKUP)
         .build();
 
     #[derive(Properties, PartialEq)]
@@ -205,13 +194,15 @@ fn around() {
 
     #[function_component]
     fn Removed(props: &Props) -> Html {
-        let args = Args::new().with("team", "Red");
-        html_around(
+        let args = Args::new().with("when", "Today");
+        html_msg(
             &props.phrases,
             props.id,
             &args,
-            "user",
-            html! { <b>{"Ada"}</b> },
+            [
+                ("user", html! { <b>{"Ada"}</b> }),
+                ("team", html! { <i>{"Red"}</i> }),
+            ],
         )
     }
 
@@ -226,9 +217,12 @@ fn around() {
 
     assert_eq!(
         render(Lang::EN_US, "removed"),
-        "Removed <b>Ada</b> from Red"
+        "Removed <b>Ada</b> from <i>Red</i> Today"
     );
-    assert_eq!(render(SV_SE, "removed"), "<b>Ada</b> togs bort");
-    // Without the argument, the element follows the text.
-    assert_eq!(render(Lang::EN_US, "empty"), "Nobody<b>Ada</b>");
+    assert_eq!(
+        render(SV_SE, "removed"),
+        "Today togs <b>Ada</b> bort<i>Red</i>"
+    );
+    // Elements whose arguments are not used follow the text, in order.
+    assert_eq!(render(Lang::EN_US, "empty"), "Nobody<b>Ada</b><i>Red</i>");
 }

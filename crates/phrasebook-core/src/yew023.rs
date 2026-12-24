@@ -12,11 +12,8 @@
 //! * [`IntoPropValue`] from [`Lang`] into `AttrValue`, for an element's
 //!   `lang` attribute (the `Rc<str>` from [`Phrases::text`] already converts
 //!   into `AttrValue` and into children);
-//! * [`html_around`], for markup where a translation places an argument,
-//!   such as a user's name in `<strong>`;
-//! * [`or_default`] and [`or_catalog`], the plain functions those are built
-//!   on, over the `Option<Phrases>` that `use_context` returns, for a
-//!   component rendered where nothing provides a handle.
+//! * [`html_msg`], for markup where a translation places its arguments, such
+//!   as a user's name in `<strong>`.
 //!
 //! # Providing the handle
 //!
@@ -210,7 +207,7 @@ use yew023::html::{BaseComponent, ImplicitClone, IntoPropValue, Scope};
 use yew023::virtual_dom::AttrValue;
 use yew023::{Callback, Html};
 
-use crate::{Args, Catalog, Lang, Language, Phrases};
+use crate::{Args, Catalog, Lang, Language, Part, Phrases};
 
 /// Cheap to clone: an `Rc` and a few words.
 impl ImplicitClone for Phrases {}
@@ -239,21 +236,7 @@ thread_local! {
     static WARNED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The provided handle, or [`Phrases::empty`], which renders ids, for a
-/// component rendered where nothing provides one (a test, a portal, a
-/// component used outside the app's root). The first fallback on each
-/// thread is logged with `tracing`.
-///
-/// ```
-/// use phrasebook_core::Phrases;
-/// use phrasebook_core::yew023::or_default;
-///
-/// // What `use_context::<Phrases>()` returns outside a provider.
-/// let phrases = or_default(None);
-/// assert_eq!(&*phrases.text("title"), "title");
-/// assert!(phrases == Phrases::empty());
-/// ```
-pub fn or_default(phrases: Option<Phrases>) -> Phrases {
+fn or_default(phrases: Option<Phrases>) -> Phrases {
     match phrases {
         Some(phrases) => phrases,
         None => {
@@ -268,79 +251,73 @@ pub fn or_default(phrases: Option<Phrases>) -> Phrases {
     }
 }
 
-/// For a library's components: the provided handle with `catalog` as its
-/// backstop ([`Phrases::with_backstop`]), so a message the app's bundles
-/// lack (the app did not add the catalog, or not in this language) comes
-/// from the catalog; or, with nothing provided, [`Phrases::from_catalog`],
-/// the catalog alone in its default language.
-///
-/// ```
-/// use phrasebook_core::{Catalog, Lang, Phrasebook, Source};
-/// use phrasebook_core::yew023::or_catalog;
-///
-/// static LIB: Catalog = Catalog::new("lib", &[
-///     Source::new(Lang::EN_US, "lib-sign-in = Sign in"),
-/// ])
-/// .with_prefix("lib-");
-///
-/// // Nothing provided: the library's own English.
-/// let phrases = or_catalog(None, &LIB);
-/// assert_eq!(&*phrases.text("lib-sign-in"), "Sign in");
-///
-/// // Provided by an app that did not add the library's catalog.
-/// let book = Phrasebook::builder().language(Lang::EN_US, "English").build();
-/// let phrases = or_catalog(Some(book.phrases(Lang::EN_US)), &LIB);
-/// assert_eq!(&*phrases.text("lib-sign-in"), "Sign in");
-/// ```
-pub fn or_catalog(phrases: Option<Phrases>, catalog: &'static Catalog) -> Phrases {
+fn or_catalog(phrases: Option<Phrases>, catalog: &'static Catalog) -> Phrases {
     match phrases {
         Some(phrases) => phrases.with_backstop(catalog),
         None => Phrases::from_catalog(catalog),
     }
 }
 
-/// The message `id` with `element` where the translation places the
-/// argument `name`, such as a user's name in `<strong>` or a value in
-/// `<code>`, from [`Phrases::msg_around`]. A translation that does not use
-/// `name` gets `element` after its text, so the content is not lost.
+/// The message `id` with `elements` where the translation places the arguments
+/// they are named after, such as a user's name in `<strong>` or a value in
+/// `<code>`, from [`Phrases::msg_parts`]. An element whose argument the
+/// translation does not use comes after the text, so the content is not lost.
 ///
 /// ```
 /// # extern crate yew023 as yew;
-/// use phrasebook_core::{Args, Phrases};
-/// use phrasebook_core::yew023::html_around;
+/// use phrasebook_core::{Args, Catalog, Lang, Phrases, Source};
+/// use phrasebook_core::yew023::html_msg;
 /// use yew::prelude::*;
 ///
-/// // removed = Removed { $user } from the team
-/// fn removed(phrases: &Phrases, user: &str) -> Html {
-///     html_around(phrases, "removed", &Args::new(), "user", html! { <strong>{user}</strong> })
-/// }
+/// static APP: Catalog = Catalog::new("app", &[
+///     Source::new(Lang::EN_US, "moved = Moved { $user } to { $team }"),
+/// ]);
+///
+/// let html = html_msg(&Phrases::from_catalog(&APP), "moved", &Args::new(), [
+///     ("user", html! { <strong>{"Ada"}</strong> }),
+///     ("team", html! { <em>{"Red"}</em> }),
+/// ]);
+///
+/// assert_eq!(html, html! {
+///     <>{"Moved "}<strong>{"Ada"}</strong>{" to "}<em>{"Red"}</em></>
+/// });
 /// ```
-pub fn html_around(
+pub fn html_msg<'a>(
     phrases: &Phrases,
     id: &str,
     args: &Args<'_>,
-    name: &str,
-    element: Html,
+    elements: impl IntoIterator<Item = (&'a str, Html)>,
 ) -> Html {
-    let around = phrases.msg_around(id, args, name);
-    let mut nodes = Vec::with_capacity(3);
+    let (names, elements) = elements.into_iter().unzip::<_, _, Vec<_>, Vec<_>>();
+    let mut unused = names.clone();
+    let mut nodes = Vec::new();
 
-    if !around.before().is_empty() {
-        nodes.push(Html::from(around.before()));
+    let element = |name: &str| {
+        names
+            .iter()
+            .zip(&elements)
+            .find(|(n, _)| **n == name)
+            .map(|(_, element)| element.clone())
+    };
+
+    for part in phrases.msg_parts(id, args, &names) {
+        match part {
+            Part::Text(text) => nodes.push(Html::from(text)),
+            Part::Arg(name) => {
+                unused.retain(|n| *n != name);
+                nodes.extend(element(name));
+            }
+        }
     }
 
-    nodes.push(element);
-
-    if let Some(after) = around.after().filter(|after| !after.is_empty()) {
-        nodes.push(Html::from(after));
-    }
-
+    nodes.extend(unused.into_iter().filter_map(element));
     nodes.into_iter().collect()
 }
 
-/// The provided handle, or [`Phrases::empty`] where nothing provides one,
-/// as [`or_default`]. Re-renders the component when the root provides a new
-/// handle.
+/// The provided handle, or [`Phrases::empty`], which renders ids, where nothing
+/// provides one (a test, a portal, a component used outside the app's root). The
+/// first time that happens on each thread is logged with `tracing`. Re-renders
+/// the component when the root provides a new handle.
 ///
 /// ```
 /// # extern crate yew023 as yew;
@@ -367,11 +344,11 @@ pub fn use_phrases() -> impl Hook<Output = Phrases> {
     UsePhrases
 }
 
-/// The provided handle with `catalog` as its backstop, or the catalog alone
-/// where nothing provides one, as [`or_catalog`]: for a library's
-/// components, or an app that would rather render its own catalog than ids
-/// without a provider. Re-renders the component when the root provides a
-/// new handle.
+/// The provided handle with `catalog` as its backstop
+/// ([`Phrases::with_backstop`]), or the catalog alone where nothing provides one
+/// ([`Phrases::from_catalog`]): for a library's components, or an app that would
+/// rather render its own catalog than ids without a provider. Re-renders the
+/// component when the root provides a new handle.
 pub fn use_phrases_with(catalog: &'static Catalog) -> impl Hook<Output = Phrases> {
     struct UsePhrasesWith {
         catalog: &'static Catalog,
@@ -401,7 +378,7 @@ pub struct PhrasesContext {
 impl PhrasesContext {
     /// Subscribe to the provided handle; `callback` receives each later
     /// one. Where nothing provides a handle, [`Phrases::empty`], as
-    /// [`or_default`].
+    /// [`use_phrases`].
     pub fn new<C>(link: &Scope<C>, callback: Callback<Phrases>) -> Self
     where
         C: BaseComponent,
@@ -410,7 +387,7 @@ impl PhrasesContext {
     }
 
     /// As [`PhrasesContext::new`], with `catalog` as the backstop, or the
-    /// catalog alone where nothing provides a handle, as [`or_catalog`].
+    /// catalog alone where nothing provides a handle, as [`use_phrases_with`].
     pub fn new_with<C>(
         link: &Scope<C>,
         callback: Callback<Phrases>,

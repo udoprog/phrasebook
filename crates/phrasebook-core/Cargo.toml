@@ -29,8 +29,7 @@ rustdoc-args = ["--cfg", "phrasebook_docsrs"]
 
 [features]
 default = ["std"]
-std = ["alloc", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid", "dep:tracing", "tracing/std"]
-alloc = []
+std = ["dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid", "dep:tracing", "tracing/std"]
 browser = ["std", "dep:js-sys", "dep:wasm-bindgen", "dep:intl-memoizer"]
 yew023 = ["std", "dep:yew023"]
 

@@ -37,9 +37,8 @@
 //! |---|---|
 //! | *(none)* | [`Lang`], [`lang!`], [`ParseLangError`], [`Source`] and [`Catalog`] |
 //! | `std` (default) | [`Phrasebook`], [`Phrases`], [`Args`], [`Value`] and [`args!`] |
-//! | `alloc` | nothing yet; enabled by `std` |
 //! | `browser` | numbers formatted in the handle's language, through the browser's `Intl.NumberFormat`; enables `std` |
-//! | `yew023` | [`yew023`], for yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, the helpers they are built on, and yew's `ImplicitClone` and `IntoPropValue` for these types; enables `std` |
+//! | `yew023` | [`yew023`], for yew 0.23: the `use_phrases` hooks, `PhrasesContext` for struct components, `html_msg` for markup inside a message, and yew's `ImplicitClone` and `IntoPropValue` for these types; enables `std` |
 //!
 //! <br>
 //!
@@ -91,9 +90,6 @@
 #![cfg_attr(phrasebook_docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
 
-#[cfg(feature = "alloc")]
-extern crate alloc;
-
 #[cfg(all(test, not(feature = "std")))]
 extern crate std;
 
@@ -127,7 +123,7 @@ pub use self::lang::{Lang, ParseLangError};
 pub use self::phrasebook::{Builder, Language, Phrasebook};
 #[cfg(feature = "std")]
 #[cfg_attr(phrasebook_docsrs, doc(cfg(feature = "std")))]
-pub use self::phrases::{Around, Phrases};
+pub use self::phrases::{Part, Phrases};
 
 #[cfg(all(test, feature = "std"))]
 mod tests;

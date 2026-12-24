@@ -88,7 +88,7 @@ fn main() {
 
     // A library used by an app that never added its catalog: with the
     // catalog as backstop, the library's messages still come from its own
-    // English. This is what `yew023::or_catalog` does with a provided handle.
+    // English. This is what `yew023::use_phrases_with` does with a provided handle.
     let bare = Phrasebook::builder()
         .language(Lang::EN_US, "English")
         .catalog(&APP)
@@ -105,7 +105,7 @@ fn main() {
     );
 
     // With no phrasebook at all, the library renders its catalog alone, as
-    // `yew023::or_catalog` does when nothing is provided.
+    // `yew023::use_phrases_with` does when nothing is provided.
     let phrases = Phrases::from_catalog(&auth::L10N);
     println!("With nothing provided:");
     println!(

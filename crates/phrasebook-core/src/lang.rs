@@ -47,7 +47,7 @@ pub struct Lang {
 /// assert_eq!(SV_SE.to_string(), "sv-SE");
 /// ```
 ///
-/// ```compile_fail
+/// ```compile_fail,E0080
 /// use phrasebook_core::{Lang, lang};
 ///
 /// const BAD: Lang = lang!("sv_se");

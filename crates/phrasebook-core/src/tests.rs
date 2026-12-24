@@ -5,8 +5,8 @@ use std::sync::{Arc, Once};
 use tracing::{Event, Level, Metadata, Subscriber, span};
 
 use crate::{
-    Args, Around, Catalog, Lang, Language, ParseLangError, Phrasebook, Phrases, Source, Value,
-    args, lang,
+    Args, Catalog, Lang, Language, ParseLangError, Part, Phrasebook, Phrases, Source, Value, args,
+    lang,
 };
 
 const SV_SE: Lang = lang!("sv-SE");
@@ -654,37 +654,121 @@ fn bundles_parse_lazily() {
 }
 
 #[test]
-fn msg_around() {
-    static AROUND: Catalog = Catalog::new(
+fn msg_parts() {
+    static PARTS: Catalog = Catalog::new(
         "app",
         &[Source::new(
             Lang::EN_US,
-            "twice = { $user } and { $user } again\nlast = Hello { $user }\n",
+            "twice = { $user } and { $user } again\n\
+             two = { $team } lost { $user } today\n\
+             nested = So { two }\n\
+             stray = a\u{FDD0}b { $user }\u{FDD0}9\u{FDD1}\n",
         )],
     );
+
+    fn text(text: &str) -> Part<'_> {
+        Part::Text(text.to_owned())
+    }
 
     for isolating in [false, true] {
         let book = Phrasebook::builder()
             .language(Lang::EN_US, "English")
-            .catalog(&AROUND)
+            .catalog(&PARTS)
             .use_isolating(isolating)
             .build();
         let phrases = book.phrases(Lang::EN_US);
+        let parts = |id, args: &Args<'_>, names: &[&'static str]| {
+            phrases.msg_parts(id, args, names).collect::<Vec<_>>()
+        };
 
-        // A value given for the argument is ignored; later uses are dropped.
-        let around = phrases.msg_around("twice", &Args::new().with("user", "Ada"), "user");
-        assert_eq!(around.before(), "");
-        assert_eq!(around.after(), Some(" and  again"), "{isolating}");
+        // A value given for a named argument is ignored.
+        assert_eq!(
+            parts("twice", &args!(user = "Ada"), &["user"]),
+            [
+                Part::Arg("user"),
+                text(" and "),
+                Part::Arg("user"),
+                text(" again")
+            ],
+        );
 
-        let around = phrases.msg_around("last", &Args::new(), "user");
-        assert_eq!(around.before(), "Hello ");
-        assert_eq!(around.after(), Some(""));
+        // Names in another order than the message has them, and one it lacks.
+        assert_eq!(
+            parts("two", &Args::new(), &["user", "nope", "team"]),
+            [
+                Part::Arg("team"),
+                text(" lost "),
+                Part::Arg("user"),
+                text(" today")
+            ],
+        );
 
-        // A missing message is its id, without the argument.
-        let around = phrases.msg_around("missing", &Args::new(), "user");
-        assert_eq!(around.before(), "missing");
-        assert_eq!(around.after(), None);
+        // A missing message is its id.
+        assert_eq!(parts("missing", &Args::new(), &["user"]), [text("missing")]);
     }
+
+    let phrases = Phrases::from_catalog(&PARTS);
+
+    let team = |team: &str| {
+        phrases
+            .msg_parts("nested", &args!(team = team), &["user"])
+            .collect::<Vec<_>>()
+    };
+
+    for (value, expected) in [
+        ("Red", "So Red lost "),
+        // Private use characters, as icon fonts use, are kept.
+        ("R\u{E000}ed", "So R\u{E000}ed lost "),
+        // An argument cannot pass for the place of another.
+        ("\u{FDD0}0\u{FDD1}", "So \u{FFFD}0\u{FDD1} lost "),
+    ] {
+        assert_eq!(
+            team(value),
+            [text(expected), Part::Arg("user"), text(" today")]
+        );
+    }
+
+    assert_eq!(
+        phrases
+            .msg_parts("stray", &Args::new(), &["user"])
+            .collect::<Vec<_>>(),
+        [
+            text("a\u{FDD0}b "),
+            Part::Arg("user"),
+            text("\u{FDD0}9\u{FDD1}")
+        ],
+    );
+}
+
+#[test]
+fn large_integers_keep_their_digits() {
+    static CATALOG: Catalog = Catalog::new(
+        "app",
+        &[Source::new(
+            Lang::EN_US,
+            "show = { $n }\n\
+             number = { NUMBER($n) }\n\
+             select = { NUMBER($n) ->\n    [one] one\n   *[other] { $n } others\n}\n",
+        )],
+    );
+
+    let phrases = Phrases::from_catalog(&CATALOG);
+    let show = |value: Value<'static>| phrases.msg("show", &Args::new().with("n", value));
+
+    assert_eq!(show((1_i64 << 53).into()), "9007199254740992");
+    assert_eq!(show(((1_i64 << 53) + 1).into()), "9007199254740993");
+    assert_eq!(show((-(1_i64 << 53) - 1).into()), "-9007199254740993");
+    assert_eq!(show((&u64::MAX).into()), u64::MAX.to_string());
+    assert_eq!(show(i64::MIN.into()), i64::MIN.to_string());
+    assert_eq!(show(usize::MAX.into()), usize::MAX.to_string());
+    assert_eq!(show(u128::MAX.into()), u128::MAX.to_string());
+    assert_eq!(show(i128::MIN.into()), i128::MIN.to_string());
+
+    // `NUMBER()` takes them too, and rounds.
+    let n = args!(n = (1_i64 << 53) + 1);
+    assert_eq!(phrases.msg("number", &n), "9007199254740992");
+    assert_eq!(phrases.msg("select", &n), "9007199254740993 others");
+    assert_eq!(phrases.msg("select", &args!(n = 1_i64)), "one");
 }
 
 #[test]
@@ -907,7 +991,7 @@ fn auto_traits_and_variance() {
         send_sync::<Source>();
         send_sync::<Catalog>();
         send_sync::<Language>();
-        send_sync::<Around>();
+        send_sync::<Part<'_>>();
         send_sync::<ParseLangError>();
         send::<Args<'_>>();
         send::<Value<'_>>();

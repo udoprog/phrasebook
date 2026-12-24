@@ -178,7 +178,7 @@ what a library shares with the apps that use it, and is meant to be stable:
   `Catalog`, which are all there is without `std`: `no_std`, no `alloc`, no
   dependencies;
 - the dictionary and the handle, `Phrasebook`, `Builder`, `Language`,
-  `Phrases` and `Around`, and the arguments, `Args`, `Value` and `args!`;
+  `Phrases` and `Part`, and the arguments, `Args`, `Value` and `args!`;
 - numbers formatted by the browser (`browser`), and the `yew023` module.
 
 **phrasebook** re-exports all of it, so an app names everything as
@@ -189,7 +189,7 @@ the sockel integrations.
 
 | Where | What |
 |---|---|
-| phrasebook-core | `Lang`, `Source`, `Catalog`, `Phrasebook`, `Builder`, `Language`, `Phrases`, `Around`, `Args`, `Value`, `args!`, `lang!`, `yew023`, `Intl` number formatting |
+| phrasebook-core | `Lang`, `Source`, `Catalog`, `Phrasebook`, `Builder`, `Language`, `Phrases`, `Part`, `Args`, `Value`, `args!`, `lang!`, `yew023`, `Intl` number formatting |
 | phrasebook | re-exports of the above, `check`, `browser`, `koine05`, `sockel024`, `sockel026` |
 
 The orphan rule decides part of this. Only the crate that defines `Lang` and
@@ -210,9 +210,8 @@ exporting them would put fluent's types in phrasebook-core's API (5.1).
 an app provides it with yew's own `ContextProvider<Phrases>`, and a
 component reads it with the `use_phrases` hook, or keeps a `PhrasesContext`
 in a struct component. What `yew023` adds is trait impls on `Phrases` (and
-`Lang` and `Language`), those hooks and that subscription type, and the
-plain functions for when no handle is provided that they are built on
-(2.10).
+`Lang` and `Language`), those hooks and that subscription type, and
+`html_msg`, for markup inside a message (2.10).
 
 None of that needs yew's macros (`html!`, `#[function_component]`,
 `#[derive(Properties)]`, `#[hook]`; the hooks implement yew's `Hook` trait by
@@ -226,15 +225,13 @@ feature beside it (`yew024`). The sockel features do ship one component,
 crate (`extern crate yew023 as yew`).
 
 `std` is on by default in both crates; every other feature of phrasebook
-enables it. `alloc`, which
-`std` enables, adds nothing yet: the two exist so that a later
-alloc-only build is not a breaking change.
+enables it. There is no `alloc` feature: an alloc-only build would add one then,
+which is not a breaking change.
 
 | Feature | Enables | Pulls in |
 |---|---|---|
 | *(none)* | `Lang`, `lang!`, `Catalog`, `Source` | phrasebook-core |
 | `std` (default) | `Phrasebook`, `Phrases`, `Args`, `Value`, `args!`, the `check` test helpers | phrasebook-core's `std`; fluent-bundle, fluent-syntax and unic-langid for `check` |
-| `alloc` | nothing yet | phrasebook-core's `alloc` |
 | `browser` | `phrasebook::browser`: remembered language in localStorage, browser preferences; numbers formatted through `Intl.NumberFormat` | phrasebook-core's `browser`; web-sys (on wasm32 only) |
 | `koine05` | `phrasebook::koine05`: conversions to and from koine 0.5, `is_known` and `name` (2.8) | koine 0.5 with its `std` |
 | `yew023` | `phrasebook::yew023`: phrasebook-core's module as it is | phrasebook-core's `yew023` |
@@ -247,9 +244,8 @@ phrasebook-core's own features:
 |---|---|---|
 | *(none)* | `Lang`, `lang!`, `ParseLangError`, `Source`, `Catalog` | nothing |
 | `std` (default) | `Phrasebook`, `Phrases`, `Args`, `Value`, `args!` | fluent-bundle, fluent-syntax, unic-langid, tracing (with its `std`) |
-| `alloc` | nothing yet | nothing |
 | `browser` | numbers formatted through `Intl.NumberFormat`; `std` | js-sys, wasm-bindgen, intl-memoizer (on wasm32 only) |
-| `yew023` | `phrasebook_core::yew023`: trait impls on `Phrases`, `Lang` and `Language`, the `use_phrases` hooks, `PhrasesContext`, the no-provider helpers; `std` | yew 0.23 (as `yew023`) |
+| `yew023` | `phrasebook_core::yew023`: trait impls on `Phrases`, `Lang` and `Language`, the `use_phrases` hooks, `PhrasesContext`, `html_msg`; `std` | yew 0.23 (as `yew023`) |
 
 **Versioned dependencies.** By convention, a pre-1.0 dependency that
 appears in the public API is named after its version. fluent (0.17,
@@ -395,10 +391,9 @@ impl Phrasebook {
 }
 
 /// A supported language and its name in itself, for a language picker.
-/// Clone, not Copy, with private fields (see 5.3).
+/// Clone, not Copy, with private fields and no constructor (see 5.3).
 pub struct Language { /* lang: Lang, name: &'static str */ }
 impl Language {
-    pub const fn new(lang: Lang, name: &'static str) -> Language;
     pub fn lang(&self) -> Lang;
     pub fn name(&self) -> &str;
 }
@@ -484,9 +479,15 @@ impl Phrases {
     pub fn try_msg(&self, id: &str, args: &Args<'_>) -> Option<String>;
     /// A number shown outside a message, formatted as numbers in messages.
     pub fn number(&self, value: f64) -> String;
-    /// A message split where the translation places the argument `name`, for
-    /// markup in its place.
-    pub fn msg_around(&self, id: &str, args: &Args<'_>, name: &str) -> Around;
+    /// A message split where the translation places the arguments `names`, for
+    /// markup in their place.
+    pub fn msg_parts<'n>(&self, id: &str, args: &Args<'_>, names: &[&'n str])
+        -> impl Iterator<Item = Part<'n>> + use<'n>;
+}
+
+pub enum Part<'a> {
+    Text(String),
+    Arg(&'a str),
 }
 ```
 
@@ -501,7 +502,7 @@ and `args` are renamed (section 3).
 
 **Lookup.** A message is formatted in the first of these that defines it:
 the handle's language; the fallback language; the handle's backstop catalog,
-if it has one (`with_backstop`, used by `or_catalog` in 2.10), in the
+if it has one (`with_backstop`, used by `use_phrases_with` in 2.10), in the
 handle's language when the catalog has a source for it and in the catalog's
 default language otherwise; and otherwise
 the result is the id itself, so the hole is
@@ -532,6 +533,13 @@ and `NUMBER()`; phrasebook works out each message's selector variables once,
 when it is first formatted, rather than walking the AST on every call
 (decision 13).
 
+**Parts.** `msg_parts` formats the message with a marker in place of each named
+argument and splits the result at the markers. They are made of noncharacters
+(U+FDD0 and U+FDD1), which Unicode reserves for a program's internal use, rather
+than private use characters, which icon fonts use. A marker's opening character
+in another argument is replaced with U+FFFD, so what a user typed cannot pass
+for one.
+
 ### 2.6 Arguments
 
 ```rust
@@ -555,6 +563,12 @@ pub struct Value<'a> { /* FluentValue<'a> */ }
 
 `args([...])` keeps today's call sites compiling; `args!` covers the
 mixed-type calls that currently stringify numbers.
+
+fluent's numbers are `f64`s, which skip integers beyond ±2^53, so an id such as
+`9007199254740993` would be shown as another. Such an integer becomes its digits
+as a string instead. It then has no grouping, and a plain selector on it takes
+the default variant; `NUMBER()` still takes it, rounded, where fluent's own
+gives an error for a string.
 
 ### 2.7 Remembering the language (`browser`)
 
@@ -729,24 +743,25 @@ pub mod yew023 {
     impl IntoPropValue<AttrValue> for Lang {}
     impl IntoPropValue<Option<AttrValue>> for Lang {}
 
+    /// The message with each element where the translation places the argument
+    /// it is named after (`Phrases::msg_parts`); after the text if the
+    /// translation lacks it.
+    pub fn html_msg<'a>(
+        phrases: &Phrases,
+        id: &str,
+        args: &Args<'_>,
+        elements: impl IntoIterator<Item = (&'a str, Html)>,
+    ) -> Html;
+
     /// The provided handle, or `Phrases::empty()` (renders ids) with one
     /// warning per thread.
-    pub fn or_default(phrases: Option<Phrases>) -> Phrases;
-
+    pub fn use_phrases() -> impl Hook<Output = Phrases>;
     /// For a library: the provided handle with the library's catalog as its
     /// backstop (`with_backstop`), so a message the app's bundles lack (the
     /// app did not add the catalog, or not in this language) comes from the
     /// library's default language; or, with no handle provided,
     /// `Phrases::from_catalog(catalog)`, the library's catalog alone in its
     /// default language.
-    pub fn or_catalog(phrases: Option<Phrases>, catalog: &'static Catalog) -> Phrases;
-
-    /// The message with `element` where the translation places `name`
-    /// (`Phrases::msg_around`); appended if the translation lacks it.
-    pub fn html_around(phrases: &Phrases, id: &str, args: &Args, name: &str, element: Html) -> Html;
-
-    /// `or_default` and `or_catalog` over `use_context`, as hooks.
-    pub fn use_phrases() -> impl Hook<Output = Phrases>;
     pub fn use_phrases_with(catalog: &'static Catalog) -> impl Hook<Output = Phrases>;
 
     /// A struct component's subscription: the current handle and the
@@ -806,9 +821,8 @@ watchword-yew023 has about a hundred English strings inline (`"Sign in"`,
    the `watchword-` prefix (`watchword-sign-in`, `watchword-delete = Delete {
    $name }`), and exports `pub static L10N: phrasebook::Catalog` from
    `watchword::yew023`;
-2. calls `or_catalog(use_context::<Phrases>(), &L10N)` in each function
-   component (in a struct component, the same over `ctx.link().context`
-   mapped to its first element) and looks its strings up by id;
+2. calls `use_phrases_with(&L10N)` in each function component (in a struct
+   component, `PhrasesContext::new_with`) and looks its strings up by id;
 3. keeps the props as overrides, defaulting to its own messages, so an app
    passing them today is unaffected;
 4. tests its catalog with `check::catalog(&L10N)`, which also enforces the
@@ -863,8 +877,7 @@ pub(crate) fn phrasebook() -> Phrasebook {
   becomes `phrases.msg(key, &args([...]))` (74 sites), mixed-type ones
   `&args!(pts = number(points), limit = limit)`, which also stops
   stringifying counts.
-- `armies::l10n(ctx)` becomes `phrasebook::yew023::or_default` over
-  `ctx.link().context::<Phrases>(..)` mapped to its first element (2.10).
+- `armies::l10n(ctx)` becomes a `phrasebook::yew023::PhrasesContext` (2.10).
 - `signed_out_notice` can go once watchword's own message says the same.
 - **Deletes**: the `L10n` type, `format`, `bundle` and the tests in `l10n.rs`
   (about 105 of its 121 lines), the re-parse-per-call fallback, and three
@@ -918,9 +931,8 @@ impl LocaleExt for Phrases { fn locale(&self) -> Locale { locale(self.lang()) } 
 - The ~25 `strings.get(api::Field::..., l10n.lang())` become
   `phrases.locale()` (a rename at those sites, with `LocaleExt` in scope).
 - The `.expect("Expected l10n context")` sites become
-  `or_default(use_context::<Phrases>())` and, in struct components,
-  `or_default` over `ctx.link().context` mapped to its first element (2.10),
-  which do not panic.
+  `use_phrases()` and, in struct components, a `PhrasesContext` (2.10), which
+  do not panic.
 - **Deletes**: `langid`, `detect`, `load`, `store`, `STORAGE_KEY`, `Inner`,
   `bundle`, `format_in`, the `L10n` type and `args` (about 180 of 261 lines;
   what stays is the catalog and the mapping above), the hand-matched
@@ -957,7 +969,7 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
   `fallback()` returning `phrasebook().phrases(Lang::EN_US)`; its
   `use_ctx::<L10n>()` sites name `Phrases` instead, and the `link_ctx` sites
   do not change. Alternatively livemix drops that impl and uses
-  `or_default(use_context::<Phrases>())`, whose fallback renders ids rather
+  `use_phrases()`, whose fallback renders ids rather
   than English.
 - `text` returns `Rc<str>` instead of `AttrValue`: props and children accept
   it unchanged; the few places that name `AttrValue` as the binding's type
@@ -1022,9 +1034,7 @@ pub(crate) fn lang(locale: Locale) -> Lang { Lang::parse(&locale.code()).expect(
    English never did.
 8. **No provider is not a panic.** A component outside a provider (a test, a
    portal, a library used without phrasebook set up) renders ids, or a
-   library's built-in English, with one warning, as livemix does: the plain
-   functions `or_default` and `or_catalog` over what `use_context` returns,
-   which the hooks use (2.10).
+   library's built-in English, with one warning, as livemix does (2.10).
 9. **Bundles parse lazily, per language.** livemix's en-US is 3,256 lines;
    parsing languages nobody is reading only slows start-up.
 10. **What libraries share is its own crate, `Phrases` included.** A library
@@ -1096,7 +1106,7 @@ text converts into yew's `AttrValue` and children without a copy), a slice of
 single-threaded wasm frontends.
 
 `yew023` is a feature of both crates, phrasebook's turning on phrasebook-core's.
-The other versioned features are phrasebook's alone. `std`, `alloc` and
+The other versioned features are phrasebook's alone. `std` and
 `browser` are unversioned because no type of their dependencies appears in the
 API.
 
@@ -1132,8 +1142,7 @@ is another feature beside the current one, a minor release.
   could be added to it, but the name could never become owned, which a
   language declared at runtime (from a server, say) needs. `lang()` and
   `name() -> &str` read it now; it is `Clone` (and still `ImplicitClone`,
-  being cheap). An owned name can be added beside the `&'static str`
-  constructor later without a break. No consumer read the fields.
+  being cheap). No consumer read the fields.
 
 Before phrasebook-core 1.0:
 
@@ -1143,15 +1152,25 @@ Before phrasebook-core 1.0:
 - **`Lang::new` returns an `Option`**, with `lang!` for constants. It panicked,
   which was a compile error in a constant but a crash anywhere else.
 - **koine left phrasebook-core** (2.8), and `koine03` is gone.
-- **`Around` has private fields** and accessors returning `&str`. As public
-  fields, `String` could never have become a shared or borrowed text.
+- **`msg_parts` and `html_msg` replace `msg_around` and `html_around`**, which
+  split a message at one argument, so markup could not go around two. A version
+  for several beside them would have left two ways to do the same.
+- **`Language::new` is gone.** Nothing takes a `Language`: `Builder` declares one
+  from its parts.
+- **`yew023`'s `or_default` and `or_catalog` are private.** They name none of
+  yew's types, so a module for a later yew would have had to repeat them, and
+  the hooks and `PhrasesContext` do what they were for. Elsewhere,
+  `Phrases::with_backstop` and `Phrases::from_catalog` do.
+- **The empty `alloc` feature is gone** (2.1).
 - **`Catalog` and `Source` return borrowed data.** Their accessors promised
-  `&'static` data and a slice of sources, so a catalog could never have owned
-  its text or stored it differently. `sources()` is an iterator.
+  `&'static` data and a slice of sources, which would have fixed how a catalog
+  stores them. `sources()` is an iterator. This does not leave room for a `Source`
+  that owns its text: with a field that needs dropping, the `&[Source::new(..)]`
+  in every catalog's `static` stops compiling (E0493). Text loaded at runtime
+  would need a type of its own.
 - **`Catalog` is not `Copy` or `Clone`, nor `Source` `Copy`.** A catalog is
   told apart by its address (`has_catalog`, the handle's equality), and a copy
-  is another catalog that looks the same. `Copy` would also have ruled out
-  owned text.
+  is another catalog that looks the same.
 - **`Builder` is neither `Send` nor `Sync`.** It was both by accident of its
   fields, which would have made an option holding an `Rc`, such as a callback, a
   breaking change. The phrasebook it builds is neither either.
@@ -1161,7 +1180,8 @@ Before phrasebook-core 1.0:
 Reviewed and kept:
 
 - `#[non_exhaustive]` remains on `ParseLangError`; every other public struct has
-  private fields. There are no public enums.
+  private fields. `Part` is the only public enum, and is exhaustive: a message is
+  text and the places of arguments, and callers have to handle both.
 - There are no public traits, so nothing to seal; the hooks return
   `impl Hook<Output = Phrases>`.
 - `Phrasebook::languages` returns a slice. The list is fixed once built, and
@@ -1190,7 +1210,7 @@ breaking release.
    1.0, as a 0.1 first would make them all move twice, while phrasebook stays
    at 0.x. Its `yew023` can only be dropped in a 2.0.
 4. **Language names are `&'static str` where they go in.**
-   `Builder::language`, `Builder::languages` and `Language::new` take
+   `Builder::language` and `Builder::languages` take
    `&'static str`; owned names would be new methods beside these, not a
    change to them.
 5. **`Phrases::text` returns `Rc<str>`** and `Phrases` is not `Send`.
@@ -1211,8 +1231,13 @@ For an app:
 - `Lang::new("sv-SE")` is `lang!("sv-SE")`.
 - `Lang::parse` keeps scripts and numeric regions, so code matching on tags may
   see `zh-Hant-TW` where it saw `zh-TW`. `negotiate` takes them into account.
-- `around.before` and `around.after` are methods, returning `&str` and
-  `Option<&str>`.
+- `html_around(phrases, id, args, name, element)` is
+  `html_msg(phrases, id, args, [(name, element)])`, and
+  `phrases.msg_around(id, args, name)` is `phrases.msg_parts(id, args, &[name])`,
+  an iterator of `Part`s. An argument used twice now has its element twice.
+- `or_default` and `or_catalog` are private: use `use_phrases`,
+  `use_phrases_with` or `PhrasesContext`, or `Phrases::with_backstop` and
+  `Phrases::from_catalog` outside a component.
 - `koine03` is gone. `Lang::try_from(locale)` is `koine05::lang(locale)`, and
   `Locale::try_from(lang)` is `koine05::locale(lang)`, both an `Option`. Assert
   `koine05::is_known` in a test, as `Builder::build` no longer warns.
